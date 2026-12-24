@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Aloren logo">
+  <rect x="2" y="2" width="28" height="28" rx="8.5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M16 7.25C16.45 12.1 19.9 15.55 24.75 16C19.9 16.45 16.45 19.9 16 24.75C15.55 19.9 12.1 16.45 7.25 16C12.1 15.55 15.55 12.1 16 7.25Z" fill="currentColor"/>
+  <circle cx="16" cy="16" r="2.1" fill="#ffffff"/>
+</svg>
