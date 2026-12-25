@@ -1,32 +1,33 @@
 /* ==========================================================================
-   Aloren — Client Application Engine & Smart NVIDIA NIM Model Router
+   Aloren — Client Application Engine, NVIDIA NIM Router & Agnes AI Media
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'aloren_state_v1';
+  const STORAGE_KEY = 'aloren_state_v2';
+  const LEGACY_STORAGE_KEY = 'aloren_state_v1';
 
   const MODELS = {
     radon: {
       label: 'Aloren',
       version: 'Radon',
       apiModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-      codeApiModel: 'moonshotai/kimi-k3.1-pro',
+      codeApiModel: 'minimaxai/minimax-m3.1-flash',
       speed: 14,
       thinks: false
     },
     actinium: {
       label: 'Aloren',
       version: 'Actinium',
-      apiModel: 'nvidia/nemotron-3-ultra-550b-a55b',
-      speed: 18,
+      apiModel: 'thinkingmachines/inkling-2-small',
+      speed: 16,
       thinks: true
     },
     nitrogen: {
       label: 'Aloren',
       version: 'Nitrogen',
-      apiModel: 'z-ai/glm-5.3-flash',
+      apiModel: 'poolside/laguna-xs-2.1',
       speed: 9,
       thinks: false
     },
@@ -39,10 +40,16 @@
     }
   };
 
+  const IMAGE_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'];
+  const VIDEO_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'];
+  const MAX_VIDEO_REF_IMAGES = 5;
+  const MAX_VIDEO_REF_AUDIOS = 3;
+
   const TOOLS = {
+    image: { label: 'Создать изображение', short: 'Изображение · 4K' },
+    video: { label: 'Создать видео', short: 'Видео · 720P' },
     search: { label: 'Поиск в интернете', short: 'Веб-поиск' },
     research: { label: 'Глубокое исследование', short: 'Исследование' },
-    image: { label: 'Создать изображение', short: 'Изображение' },
     artifact: { label: 'Артефакты и код', short: 'Код и артефакты' }
   };
 
@@ -52,7 +59,8 @@
       src: 'assets/gallery-architecture.jpg',
       title: 'Геометрия света и бетона',
       style: 'architecture',
-      ratio: '4:5',
+      ratio: '3:4',
+      size: '4K',
       prompt: 'Минималистичная архитектура, ритмичные солнечные тени на белых стенах, строгая геометрия, 35мм плёнка'
     },
     {
@@ -60,7 +68,8 @@
       src: 'assets/gallery-glass-prism.jpg',
       title: 'Оптическая призма',
       style: 'glass',
-      ratio: '4:5',
+      ratio: '3:4',
+      size: '4K',
       prompt: 'Абстрактный 3D-рендер стеклянных призм с мягкой хроматической дисперсией на глубоком чёрном фоне'
     },
     {
@@ -69,6 +78,7 @@
       title: 'Тёплый интерьер ваби-саби',
       style: 'wabi',
       ratio: '1:1',
+      size: '4K',
       prompt: 'Спокойный минималистичный интерьер, фактурная терракотовая штукатурка, мягкий дневной свет, деревянный табурет и книги'
     },
     {
@@ -77,6 +87,7 @@
       title: 'Скульптурная керамика',
       style: 'wabi',
       ratio: '16:9',
+      size: '4K',
       prompt: 'Натюрморт из матовых керамических ваз и оливковой ветви, рассеянный студийный свет и длинные мягкие тени'
     },
     {
@@ -85,6 +96,7 @@
       title: 'Рассвет над морем тумана',
       style: 'landscape',
       ratio: '16:9',
+      size: '4K',
       prompt: 'Минималистичный горный пейзаж на рассвете, горизонт в мягком тумане, пастельный градиент неба'
     },
     {
@@ -93,6 +105,7 @@
       title: 'Матовая стеклянная сфера',
       style: 'glass',
       ratio: '16:9',
+      size: '4K',
       prompt: 'Абстрактная композиция с матовым стеклом и деликатным тёплым свечением по контуру, минимализм'
     }
   ];
@@ -276,12 +289,12 @@
     <h3>Aloren · Семейство моделей</h3>
     <p>Выберите оптимальный режим работы.</p>
     <div class="opts">
-      <button class="on" onclick="pick(this, 'Универсальная модель с автоматическим переключением в режим кода.')"><span><strong>Aloren Radon</strong><span class="sub">Основная + авто-код</span></span><span>●</span></button>
-      <button onclick="pick(this, 'Максимальная глубина анализа и контекст до 1M токенов.')"><span><strong>Aloren Actinium</strong><span class="sub">Флагман для сложных задач</span></span><span>○</span></button>
-      <button onclick="pick(this, 'Лёгкая модель для быстрых повседневных ответов.')"><span><strong>Aloren Nitrogen</strong><span class="sub">Высокая скорость</span></span><span>○</span></button>
+      <button class="on" onclick="pick(this, 'Универсальная модель с автоматическим переключением в режим кода (minimax-m3.1-flash).')"><span><strong>Aloren Radon</strong><span class="sub">Основная + авто-код</span></span><span>●</span></button>
+      <button onclick="pick(this, 'Глубокий анализ и сложные задачи (thinkingmachines/inkling-2-small).')"><span><strong>Aloren Actinium</strong><span class="sub">Глубокий анализ</span></span><span>○</span></button>
+      <button onclick="pick(this, 'Лёгкая модель для быстрых повседневных ответов (poolside/laguna-xs-2.1).')"><span><strong>Aloren Nitrogen</strong><span class="sub">Высокая скорость</span></span><span>○</span></button>
       <button onclick="pick(this, 'Компактная модель с пошаговым рассуждением.')"><span><strong>Aloren Lithium</strong><span class="sub">Быстрое рассуждение</span></span><span>○</span></button>
     </div>
-    <div class="out" id="out">Универсальная модель с автоматическим переключением в режим кода.</div>
+    <div class="out" id="out">Универсальная модель с автоматическим переключением в режим кода (minimax-m3.1-flash).</div>
   </div>
   <script>
     function pick(btn, text) {
@@ -316,7 +329,7 @@
             role: 'assistant',
             model: 'Aloren Radon',
             routedForCode: true,
-            resolvedApiModel: 'moonshotai/kimi-k3.1-pro',
+            resolvedApiModel: 'minimaxai/minimax-m3.1-flash',
             thinking: 'Оцениваю масштаб корпуса (500 тыс. документов ≈ 4–6 млн фрагментов). Для задержки ниже 250 мс оптимален гибридный поиск: плотные векторы HNSW + BM25, затем компактный кросс-энкодер для топ-40 кандидатов.',
             thinkingTime: '1.6 с',
             content: `Для корпуса на **500 000 документов** лучше всего работает двухступенчатый гибридный контур: он объединяет точность ключевых слов и понимание смысла, оставаясь простым в поддержке.
@@ -358,7 +371,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
             id: 'm-202',
             role: 'assistant',
             model: 'Aloren Actinium',
-            resolvedApiModel: 'nvidia/nemotron-3-ultra-550b-a55b',
+            resolvedApiModel: 'thinkingmachines/inkling-2-small',
             content: `Сводка показывает устойчивый рост вовлечённости и заметное ускорение первого ответа модели:
 
 | Метрика | Q1 | Q2 | Изменение |
@@ -392,8 +405,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
           {
             id: 'm-302',
             role: 'assistant',
-            model: 'Aloren Radon',
-            resolvedApiModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+            model: 'Agnes Image 2.5 Flash',
+            resolvedApiModel: 'agnes-image-2.5-flash',
             content: 'Подготовил визуальный референс в эстетике современного **ваби-саби**: матовая терракотовая штукатурка, мягкий боковой солнечный свет и сдержанная архитектурная геометрия.',
             image: CURATED_IMAGES[2]
           }
@@ -403,9 +416,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Vercel Server API Detection & Smart Coding Model Router
+     Vercel Server API Detection & Smart Routers
      ======================================================================== */
   let serverApiConfigured = false;
+  let serverAgnesConfigured = false;
   let serverApiChecked = false;
 
   function getCustomApiKey() {
@@ -429,6 +443,14 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.statusEndpoint) || '/api/status';
   }
 
+  function getImageEndpoint() {
+    return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.imageEndpoint) || '/api/image';
+  }
+
+  function getVideoEndpoint() {
+    return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.videoEndpoint) || '/api/video';
+  }
+
   function hasActiveApi() {
     return serverApiConfigured || Boolean(getCustomApiKey());
   }
@@ -437,6 +459,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (!window.location || !window.location.protocol.startsWith('http')) {
       serverApiChecked = true;
       serverApiConfigured = false;
+      serverAgnesConfigured = false;
       applyModelUI();
       return;
     }
@@ -445,11 +468,14 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       if (res.ok) {
         const data = await res.json();
         serverApiConfigured = Boolean(data && data.configured);
+        serverAgnesConfigured = Boolean(data && data.agnesConfigured);
       } else {
         serverApiConfigured = false;
+        serverAgnesConfigured = false;
       }
     } catch {
       serverApiConfigured = false;
+      serverAgnesConfigured = false;
     } finally {
       serverApiChecked = true;
       applyModelUI();
@@ -466,14 +492,11 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
 
     const text = (promptText || '').toLowerCase();
-    // Fenced code blocks or typical code syntax
     if (text.includes('```') || /(<html|<div|<script|def\s+\w+\(|function\s+\w+\(|const\s+\w+\s*=|import\s+\w+|select\s+.+\s+from\s+)/i.test(text)) {
       return true;
     }
 
-    // Comprehensive Russian + English coding / project-building intent detection
     const codingKeywords = [
-      // Russian coding & project-building verbs/nouns
       /\bкод(а|у|ом|е|ить|инг|иров|овую)?\b/,
       /\bпрограмм(а|у|ы|е|ирован|ный|ист)/,
       /\bскрипт(а|ы|ов|ом)?\b/,
@@ -487,9 +510,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       /\bнапиши\s+(на\s+)?(python|js|javascript|ts|typescript|html|css|sql|c\+\+|c#|java|go|rust|php|bash|бота|парсер|сервер|компонент|класс|тест)/,
       /\bвёрстк|\bверстк|\bфронтенд|\bбэкенд|\bбэкэнд|\bсерверн|\bэндпоинт|\bпарсер|\bтелеграм-?бот|\bтг-?бот/,
       /\bбаз[ауы]\s+данн|\bмиграц|\bзапрос\s+sql|\bрегулярк|\bregex/,
-      // Languages, frameworks, dev tools
       /\b(python|javascript|typescript|html5?|css3?|scss|tailwind|react|next\.?js|vue|svelte|angular|node\.?js|express|fastapi|django|flask|sqlalchemy|postgres|mysql|sqlite|mongodb|redis|docker|kubernetes|nginx|git|github|linux|bash|powershell|c\+\+|c#|csharp|golang|rust|kotlin|swift|flutter|dart|php|laravel|unity|unreal|webgl|three\.?js|vite|webpack|npm|pip|api|rest|graphql|websocket|sse|json|yaml|crud|orm|jwt|oauth|cors)\b/,
-      // English coding triggers
       /\b(code|coding|program|script|debug|refactor|compile|build\s+a?\s*(project|app|website|bot|api|server)|implement|function|class|component|frontend|backend|fullstack|bug|error|syntax)\b/
     ];
 
@@ -500,8 +521,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     const selectedKey = MODELS[state.model] ? state.model : 'radon';
     const info = MODELS[selectedKey];
 
-    // Core rule: When Aloren Radon is selected and user asks anything code/project-related,
-    // automatically switch the underlying NVIDIA model to moonshotai/kimi-k3.1-pro!
+    // When Aloren Radon is selected and user asks anything code/project-related,
+    // automatically switch the underlying NVIDIA model to minimaxai/minimax-m3.1-flash.
     if (selectedKey === 'radon' && isCodingRequest(promptText, attachments)) {
       return {
         key: selectedKey,
@@ -523,6 +544,136 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     };
   }
 
+  function detectMediaMode(promptText) {
+    if (state.activeTools.includes('video')) return 'video';
+    if (state.activeTools.includes('image')) return 'image';
+
+    const p = (promptText || '').trim().toLowerCase();
+    if (!p) return null;
+
+    if (
+      /^(создай|сгенерируй|сделай|собери|generate|create|make)\s+(мне\s+)?(видео|ролик|клип|анимаци|video)/i.test(p) ||
+      /(^|[^а-яёa-z0-9])(сгенерируй|создай)\s+видео(?=$|[^а-яёa-z0-9])/i.test(p)
+    ) {
+      return 'video';
+    }
+
+    if (
+      /^(создай|сгенерируй|сделай|generate|create)\s+(мне\s+)?(изображени|картинк|фото|арт|рендер|иллюстраци|визуал|image|picture|photo)/i.test(p) ||
+      /^(нарисуй|draw)\s+(?!схем|график|диаграмм|таблиц|блок-схем|architecture|diagram|chart)/i.test(p) ||
+      /(^|[^а-яёa-z0-9])(сгенерируй|создай)\s+(изображени|картинк)/i.test(p) ||
+      /визуальный референс/i.test(p)
+    ) {
+      return 'image';
+    }
+
+    return null;
+  }
+
+  /* ========================================================================
+     Smart Ratio & Duration Resolution (Auto + Explicit User Request)
+     ======================================================================== */
+  function mapRatioToSupported(ratio, supported) {
+    if (!ratio) return null;
+    if (supported.includes(ratio)) return ratio;
+    const fallbacks = {
+      '4:5': '3:4',
+      '5:4': '4:3',
+      '2:3': '3:4',
+      '3:2': '4:3'
+    };
+    const mapped = fallbacks[ratio];
+    return mapped && supported.includes(mapped) ? mapped : null;
+  }
+
+  function parseRatioFromPrompt(promptText, supported) {
+    const text = (promptText || '').toLowerCase();
+    if (!text) return null;
+
+    // 1. Explicit numeric ratios (e.g. 16:9, 9:16, 21:9, 4:3, 3:4, 3:2, 2:3, 1:1, 4:5, 16x9, 16/9, 16 на 9)
+    const explicitMatch = text.match(/(?:^|[^0-9])(21|16|9|4|3|2|5|1)\s*(?::|x|х|\/|\s+на\s+)\s*(21|16|9|4|3|2|5|1)(?=$|[^0-9])/i);
+    if (explicitMatch) {
+      const candidate = `${explicitMatch[1]}:${explicitMatch[2]}`;
+      const mapped = mapRatioToSupported(candidate, supported);
+      if (mapped) return mapped;
+    }
+
+    // 2. Natural-language orientation / platform hints (Unicode-safe for Cyrillic + Latin)
+    if (/(?:^|[^а-яёa-z])(ультраширок|панорам|ultrawide|cinemascope)/i.test(text)) {
+      return mapRatioToSupported('21:9', supported);
+    }
+    if (/(?:^|[^а-яёa-z])(вертикальн|сторис|stories|reels|рилс|tiktok|тикток|shorts|шортс|на телефон|для телефона|экран телефона|vertical)/i.test(text)) {
+      return mapRatioToSupported('9:16', supported);
+    }
+    if (/(?:^|[^а-яёa-z])(горизонтальн|широкоформат|widescreen|youtube|ютуб|на рабочий стол|обои на пк|desktop|landscape)/i.test(text)) {
+      return mapRatioToSupported('16:9', supported);
+    }
+    if (/(?:^|[^а-яёa-z])(квадратн|квадрат|аватар|square|avatar)/i.test(text)) {
+      return mapRatioToSupported('1:1', supported);
+    }
+    if (/(?:^|[^а-яёa-z])(портретн[а-яё]*\s+формат|постер|афиш|обложк[а-яё]*\s+книг|portrait\s+aspect|poster\s+format)/i.test(text)) {
+      return mapRatioToSupported('3:4', supported);
+    }
+
+    return null;
+  }
+
+  function closestSupportedRatio(width, height, supported) {
+    if (!width || !height || width <= 0 || height <= 0) return null;
+    const target = width / height;
+    let best = null;
+    let bestDiff = Infinity;
+    for (const r of supported) {
+      const [w, h] = r.split(':').map(Number);
+      const diff = Math.abs(Math.log(target / (w / h)));
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  function resolveMediaRatio(promptText, attachments, uiRatio, supported) {
+    if (uiRatio && uiRatio !== 'auto' && supported.includes(uiRatio)) {
+      return uiRatio;
+    }
+    const fromPrompt = parseRatioFromPrompt(promptText, supported);
+    if (fromPrompt) return fromPrompt;
+
+    const firstImg = (attachments || []).find(a => a.isImage && a.width && a.height);
+    if (firstImg) {
+      return closestSupportedRatio(firstImg.width, firstImg.height, supported);
+    }
+    return null;
+  }
+
+  function parseVideoSecondsFromPrompt(promptText) {
+    const text = (promptText || '').toLowerCase();
+    const patterns = [
+      /(?:^|[^0-9])(\d{1,2})\s*(?:сек(?:унд[ауы]?|\.)?|с(?=$|[^а-яёa-z0-9])|sec(?:ond)?s?(?=$|[^а-яёa-z0-9])|s(?=$|[^а-яёa-z0-9]))/i,
+      /(?:длительност[ьи]|длиной|на)\s+(\d{1,2})\s*(?:сек|с(?=$|[^а-яёa-z0-9])|sec|s(?=$|[^а-яёa-z0-9]))/i
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (m) {
+        const val = Number.parseInt(m[1], 10);
+        if (Number.isFinite(val) && val >= 1 && val <= 60) {
+          return Math.min(Math.max(val, 4), 12);
+        }
+      }
+    }
+    return 5;
+  }
+
+  function resolveVideoSeconds(promptText, uiDuration) {
+    if (uiDuration && uiDuration !== 'auto') {
+      const val = Number.parseInt(uiDuration, 10);
+      if (Number.isFinite(val)) return Math.min(Math.max(val, 4), 12);
+    }
+    return parseVideoSecondsFromPrompt(promptText);
+  }
+
   /* ========================================================================
      Application State
      ======================================================================== */
@@ -540,23 +691,37 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     apiBaseUrl: '',
     apiKey: '',
     chats: createSeedChats(),
-    libraryImages: [...CURATED_IMAGES]
+    libraryImages: [...CURATED_IMAGES],
+    libraryVideos: []
   };
 
   let state = loadState();
   let pendingAttachments = [];
+  let mediaRatio = 'auto';
+  let mediaDuration = 'auto';
+  let studioMode = 'image';
+  let studioStyle = 'none';
+  let studioRatio = 'auto';
+  let studioDuration = '5';
+  let studioRefs = [];
+
   let isStreaming = false;
   let streamAbortController = null;
   let streamTimer = null;
+  let videoPollTimer = null;
   let currentArtifact = null;
   let currentArtifactTab = 'preview';
-  let studioStyle = 'architecture';
-  let studioRatio = '16:9';
   let lightboxItem = null;
+
+  // Anti-jitter streaming state
+  let autoScrollPinned = true;
+  let streamRafId = null;
+  let pendingStreamMsg = null;
+  let lastStreamPaintAt = 0;
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (!raw) return { ...defaultState };
       const parsed = JSON.parse(raw);
       const validModel = MODELS[parsed.model] ? parsed.model : 'radon';
@@ -568,11 +733,38 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         tempMessages: [],
         activeTools: [],
         chats: Array.isArray(parsed.chats) && parsed.chats.length ? parsed.chats : createSeedChats(),
-        libraryImages: Array.isArray(parsed.libraryImages) && parsed.libraryImages.length ? parsed.libraryImages : [...CURATED_IMAGES]
+        libraryImages: Array.isArray(parsed.libraryImages) && parsed.libraryImages.length ? parsed.libraryImages : [...CURATED_IMAGES],
+        libraryVideos: Array.isArray(parsed.libraryVideos) ? parsed.libraryVideos : []
       };
     } catch {
       return { ...defaultState };
     }
+  }
+
+  function sanitizeChatsForStorage(chats) {
+    return chats.map(chat => ({
+      ...chat,
+      messages: (chat.messages || []).map(msg => {
+        const clean = { ...msg };
+        delete clean.streaming;
+        delete clean.generatingImage;
+        delete clean.videoJob;
+        if (Array.isArray(clean.attachments)) {
+          clean.attachments = clean.attachments.map(att => {
+            const keepDataUrl = att.url || (att.dataUrl && att.dataUrl.length < 48000 ? att.dataUrl : '');
+            return {
+              name: att.name,
+              kind: att.kind || (att.isImage ? 'image' : att.isAudio ? 'audio' : 'file'),
+              isImage: Boolean(att.isImage),
+              isAudio: Boolean(att.isAudio),
+              url: att.url || '',
+              dataUrl: keepDataUrl
+            };
+          });
+        }
+        return clean;
+      })
+    }));
   }
 
   function saveState() {
@@ -584,8 +776,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         customInstructions: state.customInstructions,
         apiBaseUrl: state.apiBaseUrl,
         apiKey: state.apiKey,
-        chats: state.chats,
-        libraryImages: state.libraryImages
+        chats: sanitizeChatsForStorage(state.chats),
+        libraryImages: state.libraryImages.slice(0, 60),
+        libraryVideos: state.libraryVideos.slice(0, 40)
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist));
     } catch {
@@ -635,11 +828,31 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     chatStage: document.getElementById('chatStage'),
     messagesScroll: document.getElementById('messagesScroll'),
     messagesInner: document.getElementById('messagesInner'),
+    scrollToBottomBtn: document.getElementById('scrollToBottomBtn'),
     welcomeTitle: document.getElementById('welcomeTitle'),
     welcomeSubtitle: document.getElementById('welcomeSubtitle'),
     composerMeta: document.getElementById('composerMeta'),
+
+    mediaOptionsBar: document.getElementById('mediaOptionsBar'),
+    mediaSpecBadge: document.getElementById('mediaSpecBadge'),
+    mediaRatioSelect: document.getElementById('mediaRatioSelect'),
+    mediaDurationWrap: document.getElementById('mediaDurationWrap'),
+    mediaDurationSelect: document.getElementById('mediaDurationSelect'),
+    mediaAddPhotoBtn: document.getElementById('mediaAddPhotoBtn'),
+    mediaPhotoCount: document.getElementById('mediaPhotoCount'),
+    mediaAddAudioBtn: document.getElementById('mediaAddAudioBtn'),
+    mediaAudioCount: document.getElementById('mediaAudioCount'),
+    mediaAddUrlBtn: document.getElementById('mediaAddUrlBtn'),
+    mediaUrlRow: document.getElementById('mediaUrlRow'),
+    mediaUrlKindSelect: document.getElementById('mediaUrlKindSelect'),
+    mediaUrlInput: document.getElementById('mediaUrlInput'),
+    mediaUrlConfirmBtn: document.getElementById('mediaUrlConfirmBtn'),
+    mediaUrlCancelBtn: document.getElementById('mediaUrlCancelBtn'),
+
     promptInput: document.getElementById('promptInput'),
     fileInput: document.getElementById('fileInput'),
+    refImageInput: document.getElementById('refImageInput'),
+    refAudioInput: document.getElementById('refAudioInput'),
     attachFileBtn: document.getElementById('attachFileBtn'),
     toolsToggleBtn: document.getElementById('toolsToggleBtn'),
     toolsPopover: document.getElementById('toolsPopover'),
@@ -661,9 +874,22 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     libraryGrid: document.getElementById('libraryGrid'),
     assistantsSearchInput: document.getElementById('assistantsSearchInput'),
     assistantsGrid: document.getElementById('assistantsGrid'),
+
+    studioModeTabs: document.getElementById('studioModeTabs'),
+    studioPromptLabel: document.getElementById('studioPromptLabel'),
     studioPromptInput: document.getElementById('studioPromptInput'),
+    studioImageRefInput: document.getElementById('studioImageRefInput'),
+    studioAudioRefInput: document.getElementById('studioAudioRefInput'),
+    studioAddImageRefBtn: document.getElementById('studioAddImageRefBtn'),
+    studioAddAudioRefBtn: document.getElementById('studioAddAudioRefBtn'),
+    studioRefUrlInput: document.getElementById('studioRefUrlInput'),
+    studioAddRefUrlBtn: document.getElementById('studioAddRefUrlBtn'),
+    studioRefsChips: document.getElementById('studioRefsChips'),
+    studioStyleGroup: document.getElementById('studioStyleGroup'),
     studioStylePills: document.getElementById('studioStylePills'),
     studioRatioPills: document.getElementById('studioRatioPills'),
+    studioDurationGroup: document.getElementById('studioDurationGroup'),
+    studioDurationPills: document.getElementById('studioDurationPills'),
     studioGenerateBtn: document.getElementById('studioGenerateBtn'),
     studioShowcase: document.getElementById('studioShowcase'),
 
@@ -678,6 +904,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     apiBaseUrlInput: document.getElementById('apiBaseUrlInput'),
     apiKeyInput: document.getElementById('apiKeyInput'),
     settingsApiStatus: document.getElementById('settingsApiStatus'),
+    settingsAgnesStatus: document.getElementById('settingsAgnesStatus'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn'),
     clearAllChatsBtn: document.getElementById('clearAllChatsBtn'),
 
@@ -686,6 +913,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     lightboxTitle: document.getElementById('lightboxTitle'),
     lightboxPrompt: document.getElementById('lightboxPrompt'),
     lightboxDownload: document.getElementById('lightboxDownload'),
+    lightboxRefVideoBtn: document.getElementById('lightboxRefVideoBtn'),
     lightboxReuseBtn: document.getElementById('lightboxReuseBtn'),
     toast: document.getElementById('toast')
   };
@@ -856,7 +1084,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => {
       el.toast.hidden = true;
-    }, 2400);
+    }, 2800);
   }
 
   function copyToClipboard(text, label = 'Скопировано') {
@@ -871,6 +1099,161 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ta.remove();
       showToast(label);
     }
+  }
+
+  function insertTextIntoPrompt(snippet) {
+    const input = el.promptInput;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    const before = input.value.slice(0, start);
+    const after = input.value.slice(end);
+    const padBefore = before && !/\s$/.test(before) ? ' ' : '';
+    const padAfter = after && !/^\s/.test(after) ? ' ' : ' ';
+    input.value = `${before}${padBefore}${snippet}${padAfter}${after}`;
+    const pos = (before + padBefore + snippet + padAfter).length;
+    input.focus();
+    input.setSelectionRange(pos, pos);
+    autoResizeTextarea();
+    updateSendButtonState();
+  }
+
+  function shortLabelFromUrl(url) {
+    try {
+      const u = new URL(url);
+      const last = u.pathname.split('/').filter(Boolean).pop();
+      return last ? decodeURIComponent(last).slice(0, 28) : u.hostname;
+    } catch {
+      return url.slice(0, 28);
+    }
+  }
+
+  function readImageFileAsAttachment(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rawDataUrl = String(reader.result || '');
+        const img = new Image();
+        img.onload = () => {
+          const width = img.naturalWidth || 0;
+          const height = img.naturalHeight || 0;
+          // Compress very large images so Data URIs stay fast and under Vercel payload limit
+          const maxSide = 2048;
+          const needsResize = width > maxSide || height > maxSide || rawDataUrl.length > 1800000;
+          if (!needsResize) {
+            resolve({ name: file.name, kind: 'image', isImage: true, isAudio: false, dataUrl: rawDataUrl, width, height });
+            return;
+          }
+          const scale = Math.min(1, maxSide / Math.max(width || 1, height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.88);
+          resolve({
+            name: file.name,
+            kind: 'image',
+            isImage: true,
+            isAudio: false,
+            dataUrl: compressed,
+            width: canvas.width,
+            height: canvas.height
+          });
+        };
+        img.onerror = () => {
+          resolve({ name: file.name, kind: 'image', isImage: true, isAudio: false, dataUrl: rawDataUrl });
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function readAudioFileAsAttachment(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve({
+          name: file.name,
+          kind: 'audio',
+          isImage: false,
+          isAudio: true,
+          dataUrl: String(reader.result || '')
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function addFilesToList(files, targetList, opts = {}) {
+    const isVideoMode = Boolean(opts.isVideoMode);
+    for (const file of files) {
+      const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+      const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(file.name);
+
+      if (isImage) {
+        const currentImgs = targetList.filter(a => a.isImage).length;
+        if (isVideoMode && currentImgs >= MAX_VIDEO_REF_IMAGES) {
+          showToast(`Максимум ${MAX_VIDEO_REF_IMAGES} референс-изображений для видео`);
+          continue;
+        }
+        const att = await readImageFileAsAttachment(file);
+        targetList.push(att);
+      } else if (isAudio) {
+        const currentAudios = targetList.filter(a => a.isAudio).length;
+        if (currentAudios >= MAX_VIDEO_REF_AUDIOS) {
+          showToast(`Максимум ${MAX_VIDEO_REF_AUDIOS} референс-аудио для видео`);
+          continue;
+        }
+        if (file.size > 3.5 * 1024 * 1024) {
+          showToast('Крупный аудиофайл: лучше добавить публичный HTTPS URL через «+ URL»');
+        }
+        const att = await readAudioFileAsAttachment(file);
+        targetList.push(att);
+      } else if (!opts.mediaOnly) {
+        targetList.push({ name: file.name, kind: 'file', isImage: false, isAudio: false });
+      }
+    }
+  }
+
+  function addUrlToRefList(rawUrl, preferredKind, targetList, isVideoMode) {
+    const url = (rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(url)) {
+      showToast('Введите корректный публичный HTTPS URL');
+      return false;
+    }
+    const guessedAudio = /\.(mp3|wav|m4a|ogg|aac|flac)(\?.*)?$/i.test(url);
+    const kind = preferredKind === 'audio' || (preferredKind !== 'image' && guessedAudio) ? 'audio' : 'image';
+
+    if (kind === 'image') {
+      if (isVideoMode && targetList.filter(a => a.isImage).length >= MAX_VIDEO_REF_IMAGES) {
+        showToast(`Максимум ${MAX_VIDEO_REF_IMAGES} референс-изображений для видео`);
+        return false;
+      }
+      targetList.push({
+        name: shortLabelFromUrl(url),
+        kind: 'image',
+        isImage: true,
+        isAudio: false,
+        url,
+        dataUrl: url
+      });
+      return true;
+    }
+
+    if (targetList.filter(a => a.isAudio).length >= MAX_VIDEO_REF_AUDIOS) {
+      showToast(`Максимум ${MAX_VIDEO_REF_AUDIOS} референс-аудио для видео`);
+      return false;
+    }
+    targetList.push({
+      name: shortLabelFromUrl(url),
+      kind: 'audio',
+      isImage: false,
+      isAudio: true,
+      url,
+      dataUrl: url
+    });
+    return true;
   }
 
   /* ========================================================================
@@ -904,20 +1287,27 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     const isLive = hasServer || hasCustom;
 
     el.settingsApiStatus.textContent = hasCustom
-      ? 'Локальный ключ активен'
+      ? 'Чат: локальный ключ'
       : hasServer
-        ? 'Vercel NVIDIA NIM активен'
-        : (serverApiChecked ? 'Демо-режим (нет NVIDIA_API_KEY)' : 'Проверка...');
+        ? 'NVIDIA NIM активен'
+        : (serverApiChecked ? 'Чат: демо-режим' : 'Проверка...');
+
+    if (el.settingsAgnesStatus) {
+      el.settingsAgnesStatus.textContent = serverAgnesConfigured
+        ? 'Agnes 4K/720P активен'
+        : (serverApiChecked ? 'Agnes: нет ключа' : 'Agnes: ...');
+    }
 
     const dot = el.apiModeIndicator.querySelector('.status-dot');
     const txt = el.apiModeIndicator.querySelector('span:last-child');
     if (dot) dot.style.background = isLive ? '#16a34a' : '#d97706';
     if (txt) {
+      const agnesTag = serverAgnesConfigured ? ' + Agnes AI' : '';
       txt.innerHTML = hasCustom
-        ? `Локальный API активен · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
+        ? `Локальный API${agnesTag} · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
         : hasServer
-          ? `Aloren Cloud (NVIDIA NIM) · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
-          : `Демо-режим · добавьте NVIDIA_API_KEY в Vercel · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`;
+          ? `Aloren Cloud (NVIDIA NIM${agnesTag}) · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
+          : `Демо-режим · добавьте ключи в Vercel · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`;
       const link = document.getElementById('openApiSettingsLink');
       if (link) link.addEventListener('click', () => { closeAllPopovers(); openModal('settingsModal'); });
     }
@@ -955,7 +1345,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (viewName !== 'chat') closeArtifactPanel();
     if (viewName === 'library') renderLibrary('all');
     if (viewName === 'assistants') renderAssistants('');
-    if (viewName === 'studio') renderStudioShowcase();
+    if (viewName === 'studio') {
+      syncStudioUI();
+      renderStudioShowcase();
+    }
 
     if (window.innerWidth <= 820) {
       el.appShell.classList.add('sidebar-collapsed');
@@ -971,7 +1364,15 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (state.tempMode) {
       state.tempMessages = [];
     }
-    pendingAttachments = [];
+    if (options.keepAttachments !== true) {
+      pendingAttachments = [];
+    }
+    if (options.keepTools !== true) {
+      state.activeTools = [];
+    }
+    mediaRatio = 'auto';
+    mediaDuration = 'auto';
+    el.mediaUrlRow.hidden = true;
     closeArtifactPanel();
     switchView('chat');
     applyPersonaUI();
@@ -1025,12 +1426,27 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Chat Messages Rendering
+     Chat Messages Rendering (Anti-Jitter Incremental DOM Updates)
      ======================================================================== */
   function getActiveMessages() {
     if (state.tempMode) return state.tempMessages;
     const chat = state.chats.find(c => c.id === state.activeChatId);
     return chat ? chat.messages : [];
+  }
+
+  function updateScrollToBottomBtn() {
+    if (!el.scrollToBottomBtn) return;
+    const hasMessages = !el.chatStage.classList.contains('is-empty');
+    el.scrollToBottomBtn.hidden = !hasMessages || autoScrollPinned;
+  }
+
+  function scrollToBottom(force = false) {
+    if (!force && !autoScrollPinned) return;
+    el.messagesScroll.scrollTop = el.messagesScroll.scrollHeight;
+    if (force) {
+      autoScrollPinned = true;
+      updateScrollToBottomBtn();
+    }
   }
 
   function renderChatMessages() {
@@ -1040,36 +1456,55 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
     if (isEmpty) {
       el.messagesInner.innerHTML = '';
+      autoScrollPinned = true;
+      updateScrollToBottomBtn();
       return;
     }
 
-    el.messagesInner.innerHTML = messages.map((msg, idx) => renderMessageHtml(msg, idx)).join('');
-    scrollToBottom();
+    el.messagesInner.innerHTML = messages.map((msg, idx) => renderMessageHtml(msg, idx, false)).join('');
+    autoScrollPinned = true;
+    scrollToBottom(true);
   }
 
-  function renderMessageHtml(msg, idx) {
-    if (msg.role === 'user') {
-      const attachHtml = msg.attachments && msg.attachments.length
-        ? `<div class="user-attachments">
-            ${msg.attachments.map(att => att.isImage
-              ? `<img class="user-attachment-img" src="${att.dataUrl}" alt="${escapeHtml(att.name)}" />`
-              : `<span class="user-attachment-file">📄 ${escapeHtml(att.name)}</span>`
-            ).join('')}
-          </div>`
-        : '';
-      return `
-        <div class="message-row role-user" data-msg-id="${escapeHtml(msg.id)}">
-          ${attachHtml}
-          <div class="user-bubble">${escapeHtml(msg.content)}</div>
-        </div>
-      `;
+  function appendMessageRow(msg, idx) {
+    const wasEmpty = el.chatStage.classList.contains('is-empty');
+    if (wasEmpty) {
+      el.chatStage.classList.remove('is-empty');
     }
+    el.messagesInner.insertAdjacentHTML('beforeend', renderMessageHtml(msg, idx, true));
+  }
 
+  function renderVideoProgressHtml(job) {
+    if (!job) return '';
+    const statusLabels = {
+      creating: 'Создание задачи Agnes Video 2.5 Flash...',
+      queued: 'В очереди на рендер...',
+      in_progress: 'Генерация видео...',
+      processing: 'Генерация видео...',
+      completed: 'Видео готово'
+    };
+    const label = statusLabels[job.status] || `Статус: ${job.status || 'обработка'}...`;
+    const pct = Math.max(5, Math.min(100, Number(job.progress) || 0));
+    const meta = `${job.size || '720P'} · ${job.ratio || '16:9'} · ${job.seconds || '5'} с`;
+    return `
+      <div class="gen-video-progress">
+        <div class="gen-video-progress-head">
+          <span>${escapeHtml(label)}</span>
+          <span>${escapeHtml(meta)} · ${pct}%</span>
+        </div>
+        <div class="gen-video-progress-bar">
+          <div class="gen-video-progress-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAssistantInnerHtml(msg, idx, keepThinkingOpen = false) {
     const thinkingHtml = msg.thinking
-      ? `<div class="thinking-box">
+      ? `<div class="thinking-box${keepThinkingOpen ? ' is-open' : ''}">
           <button class="thinking-toggle" type="button">
             <span class="thinking-dot"></span>
-            <span>Размышление${msg.thinkingTime ? ' · ' + escapeHtml(msg.thinkingTime) : ''}</span>
+            <span class="thinking-label">Размышление${msg.thinkingTime ? ' · ' + escapeHtml(msg.thinkingTime) : ''}</span>
             <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="thinking-content">${escapeHtml(msg.thinking)}</div>
@@ -1077,8 +1512,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       : '';
 
     const shimmerHtml = msg.generatingImage
-      ? `<div class="gen-image-shimmer">Генерация изображения...</div>`
+      ? `<div class="gen-image-shimmer">Генерация изображения 4K (Agnes Image 2.5 Flash)...</div>`
       : '';
+
+    const videoProgressHtml = msg.videoJob ? renderVideoProgressHtml(msg.videoJob) : '';
 
     const imageHtml = msg.image
       ? `<div class="gen-image-card">
@@ -1086,8 +1523,24 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
             <img src="${escapeHtml(msg.image.src)}" alt="${escapeHtml(msg.image.title)}" loading="lazy" />
           </div>
           <div class="gen-image-footer">
-            <span>${escapeHtml(msg.image.title)} · ${escapeHtml(msg.image.ratio || '16:9')}</span>
-            <a class="inline-link" href="${escapeHtml(msg.image.src)}" download="${escapeHtml(msg.image.id)}.jpg">Скачать</a>
+            <span>${escapeHtml(msg.image.title)} · ${escapeHtml(msg.image.size || '4K')} · ${escapeHtml(msg.image.ratio || 'Авто')}</span>
+            <div class="gen-image-actions">
+              <button type="button" class="inline-link" data-use-as-img-ref="${escapeHtml(msg.image.id)}">Реф. фото</button>
+              <button type="button" class="inline-link" data-use-as-vid-ref="${escapeHtml(msg.image.id)}">В видео</button>
+              <a class="inline-link" href="${escapeHtml(msg.image.src)}" target="_blank" rel="noopener" download="${escapeHtml(msg.image.id)}.png">Скачать</a>
+            </div>
+          </div>
+        </div>`
+      : '';
+
+    const videoHtml = msg.video
+      ? `<div class="gen-video-card">
+          <video class="gen-video-player" controls playsinline preload="metadata" src="${escapeHtml(msg.video.url)}"></video>
+          <div class="gen-image-footer">
+            <span>${escapeHtml(msg.video.title || 'Agnes Video 2.5 Flash')} · ${escapeHtml(msg.video.size || '720P')} · ${escapeHtml(msg.video.ratio || '16:9')} · ${escapeHtml(msg.video.seconds || '5')} с</span>
+            <div class="gen-image-actions">
+              <a class="inline-link" href="${escapeHtml(msg.video.url)}" target="_blank" rel="noopener" download="${escapeHtml(msg.video.id)}.mp4">Скачать MP4</a>
+            </div>
           </div>
         </div>`
       : '';
@@ -1107,13 +1560,58 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         </div>`
       : '';
 
-    const cursorHtml = msg.streaming ? '<span class="typing-cursor"></span>' : '';
+    const cursorHtml = msg.streaming && !msg.generatingImage && !msg.videoJob ? '<span class="typing-cursor"></span>' : '';
     const routeBadgeHtml = msg.routedForCode
-      ? `<span class="route-badge" title="Автоматический переход на ${escapeHtml(msg.resolvedApiModel || 'moonshotai/kimi-k3.1-pro')}">Режим кода</span>`
+      ? `<span class="route-badge" title="Автоматический переход на ${escapeHtml(msg.resolvedApiModel || 'minimaxai/minimax-m3.1-flash')}">Режим кода</span>`
       : '';
 
     return `
-      <div class="message-row role-assistant" data-msg-id="${escapeHtml(msg.id)}">
+      ${msg.model ? `<div class="assistant-meta-line"><span title="${escapeHtml(msg.resolvedApiModel || '')}">${escapeHtml(msg.model)}</span>${routeBadgeHtml}</div>` : ''}
+      ${thinkingHtml}
+      <div class="prose">${renderMarkdown(msg.content)}${cursorHtml}</div>
+      <div class="assistant-media-slot">${shimmerHtml}${videoProgressHtml}${imageHtml}${videoHtml}${artifactHtml}</div>
+      ${msg.streaming ? '' : `
+        <div class="message-actions">
+          <button class="msg-action-btn" data-action="copy" data-msg-idx="${idx}" title="Копировать ответ" aria-label="Копировать">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button class="msg-action-btn" data-action="regen" data-msg-idx="${idx}" title="Сгенерировать заново" aria-label="Повторить">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button class="msg-action-btn ${msg.liked === true ? 'is-active' : ''}" data-action="like" data-msg-idx="${idx}" title="Хороший ответ" aria-label="Нравится">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+          </button>
+        </div>
+      `}
+    `;
+  }
+
+  function renderMessageHtml(msg, idx, isEntering = false) {
+    const enterCls = isEntering ? ' is-entering' : '';
+    if (msg.role === 'user') {
+      const attachHtml = msg.attachments && msg.attachments.length
+        ? `<div class="user-attachments">
+            ${msg.attachments.map(att => {
+              if (att.isImage && (att.dataUrl || att.url)) {
+                return `<img class="user-attachment-img" src="${escapeHtml(att.dataUrl || att.url)}" alt="${escapeHtml(att.name)}" />`;
+              }
+              if (att.isAudio) {
+                return `<span class="user-attachment-file">🎵 ${escapeHtml(att.name)}</span>`;
+              }
+              return `<span class="user-attachment-file">📄 ${escapeHtml(att.name)}</span>`;
+            }).join('')}
+          </div>`
+        : '';
+      return `
+        <div class="message-row role-user${enterCls}" data-msg-id="${escapeHtml(msg.id)}">
+          ${attachHtml}
+          <div class="user-bubble">${escapeHtml(msg.content)}</div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="message-row role-assistant${enterCls}" data-msg-id="${escapeHtml(msg.id)}">
         <div class="assistant-avatar" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
             <path d="M12 2.75C12.48 7.85 16.15 11.52 21.25 12C16.15 12.48 12.48 16.15 12 21.25C11.52 16.15 7.85 12.48 2.75 12C7.85 11.52 11.52 7.85 12 2.75Z" fill="currentColor"/>
@@ -1121,41 +1619,169 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
           </svg>
         </div>
         <div class="assistant-body">
-          ${msg.model ? `<div class="assistant-meta-line"><span title="${escapeHtml(msg.resolvedApiModel || '')}">${escapeHtml(msg.model)}</span>${routeBadgeHtml}</div>` : ''}
-          ${thinkingHtml}
-          <div class="prose">${renderMarkdown(msg.content)}${cursorHtml}</div>
-          ${shimmerHtml}
-          ${imageHtml}
-          ${artifactHtml}
-          ${msg.streaming ? '' : `
-            <div class="message-actions">
-              <button class="msg-action-btn" data-action="copy" data-msg-idx="${idx}" title="Копировать ответ" aria-label="Копировать">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              </button>
-              <button class="msg-action-btn" data-action="regen" data-msg-idx="${idx}" title="Сгенерировать заново" aria-label="Повторить">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-              </button>
-              <button class="msg-action-btn ${msg.liked === true ? 'is-active' : ''}" data-action="like" data-msg-idx="${idx}" title="Хороший ответ" aria-label="Нравится">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
-              </button>
-            </div>
-          `}
+          ${renderAssistantInnerHtml(msg, idx, false)}
         </div>
       </div>
     `;
   }
 
-  function scrollToBottom() {
-    requestAnimationFrame(() => {
-      el.messagesScroll.scrollTop = el.messagesScroll.scrollHeight;
+  function findMessageRow(msgId) {
+    return el.messagesInner.querySelector(`[data-msg-id="${CSS.escape(msgId)}"]`);
+  }
+
+  function paintStreamingMessage(msg) {
+    if (!msg) return;
+    const row = findMessageRow(msg.id);
+    if (!row) return;
+    const body = row.querySelector('.assistant-body');
+    if (!body) return;
+
+    // 1. Update thinking block in-place without closing it if user opened it
+    if (msg.thinking) {
+      let thinkBox = body.querySelector('.thinking-box');
+      if (!thinkBox) {
+        const proseNode = body.querySelector('.prose');
+        const temp = document.createElement('div');
+        temp.innerHTML = `<div class="thinking-box">
+          <button class="thinking-toggle" type="button">
+            <span class="thinking-dot"></span>
+            <span class="thinking-label">Размышление</span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="thinking-content"></div>
+        </div>`;
+        thinkBox = temp.firstElementChild;
+        if (proseNode) body.insertBefore(thinkBox, proseNode);
+        else body.prepend(thinkBox);
+      }
+      const lbl = thinkBox.querySelector('.thinking-label');
+      const contentEl = thinkBox.querySelector('.thinking-content');
+      if (lbl) lbl.textContent = `Размышление${msg.thinkingTime ? ' · ' + msg.thinkingTime : ''}`;
+      if (contentEl && contentEl.textContent !== msg.thinking) {
+        contentEl.textContent = msg.thinking;
+      }
+    }
+
+    // 2. Update prose block in-place
+    const proseEl = body.querySelector('.prose');
+    if (proseEl) {
+      const cursor = msg.streaming && !msg.generatingImage && !msg.videoJob ? '<span class="typing-cursor"></span>' : '';
+      proseEl.innerHTML = renderMarkdown(msg.content) + cursor;
+    }
+
+    // 3. Update media slot if generating image/video progress changed
+    const mediaSlot = body.querySelector('.assistant-media-slot');
+    if (mediaSlot) {
+      if (msg.videoJob) {
+        mediaSlot.innerHTML = renderVideoProgressHtml(msg.videoJob);
+      } else if (msg.generatingImage && !mediaSlot.querySelector('.gen-image-shimmer')) {
+        mediaSlot.innerHTML = '<div class="gen-image-shimmer">Генерация изображения 4K (Agnes Image 2.5 Flash)...</div>';
+      }
+    }
+
+    // 4. Only auto-scroll if user is pinned near bottom
+    scrollToBottom(false);
+  }
+
+  function scheduleStreamRender(msg) {
+    pendingStreamMsg = msg;
+    if (streamRafId !== null) return;
+    streamRafId = requestAnimationFrame((now) => {
+      streamRafId = null;
+      if (!pendingStreamMsg) return;
+      // Throttle heavy markdown reflows to ~30fps max so rapid SSE bursts stay buttery smooth
+      if (now - lastStreamPaintAt < 32) {
+        const nextMsg = pendingStreamMsg;
+        streamRafId = requestAnimationFrame(() => {
+          streamRafId = null;
+          lastStreamPaintAt = performance.now();
+          paintStreamingMessage(nextMsg);
+        });
+        return;
+      }
+      lastStreamPaintAt = now;
+      paintStreamingMessage(pendingStreamMsg);
     });
   }
 
+  function finalizeAssistantMessage(msg) {
+    if (streamRafId !== null) {
+      cancelAnimationFrame(streamRafId);
+      streamRafId = null;
+    }
+    pendingStreamMsg = null;
+
+    const msgs = getActiveMessages();
+    const idx = msgs.findIndex(m => m.id === msg.id);
+    const row = findMessageRow(msg.id);
+    if (!row || idx === -1) {
+      renderChatMessages();
+      return;
+    }
+    const body = row.querySelector('.assistant-body');
+    const wasThinkOpen = Boolean(body && body.querySelector('.thinking-box.is-open'));
+    if (body) {
+      body.innerHTML = renderAssistantInnerHtml(msg, idx, wasThinkOpen);
+    }
+    scrollToBottom(false);
+  }
+
   /* ========================================================================
-     Composer Meta
+     Composer Meta & Media Controls Bar
      ======================================================================== */
+  function syncMediaOptionsBar() {
+    const isImage = state.activeTools.includes('image');
+    const isVideo = state.activeTools.includes('video');
+
+    if (!isImage && !isVideo) {
+      el.mediaOptionsBar.hidden = true;
+      el.mediaUrlRow.hidden = true;
+      el.promptInput.placeholder = 'Спросите что-нибудь...';
+      return;
+    }
+
+    el.mediaOptionsBar.hidden = false;
+    const supportedRatios = isVideo ? VIDEO_RATIOS : IMAGE_RATIOS;
+    if (mediaRatio !== 'auto' && !supportedRatios.includes(mediaRatio)) {
+      mediaRatio = 'auto';
+    }
+
+    el.mediaSpecBadge.textContent = isVideo
+      ? 'Agnes Video 2.5 Flash · 720P'
+      : 'Agnes Image 2.5 Flash · 4K';
+
+    el.mediaRatioSelect.innerHTML =
+      `<option value="auto"${mediaRatio === 'auto' ? ' selected' : ''}>Авто</option>` +
+      supportedRatios
+        .map(r => `<option value="${r}"${mediaRatio === r ? ' selected' : ''}>${r}</option>`)
+        .join('');
+
+    el.mediaDurationWrap.hidden = !isVideo;
+    el.mediaAddAudioBtn.hidden = !isVideo;
+
+    const imgCount = pendingAttachments.filter(a => a.isImage).length;
+    const audioCount = pendingAttachments.filter(a => a.isAudio).length;
+
+    el.mediaPhotoCount.textContent = isVideo ? `(${imgCount}/${MAX_VIDEO_REF_IMAGES})` : (imgCount ? `(${imgCount})` : '');
+    el.mediaAudioCount.textContent = `(${audioCount}/${MAX_VIDEO_REF_AUDIOS})`;
+
+    el.mediaUrlKindSelect.hidden = !isVideo;
+    if (!isVideo) {
+      el.mediaUrlKindSelect.value = 'image';
+      el.mediaUrlInput.placeholder = 'https://example.com/reference.png';
+      el.promptInput.placeholder = 'Опишите 4K-изображение (ратио можно указать прямо в тексте, напр. 16:9)...';
+    } else {
+      el.mediaUrlInput.placeholder = el.mediaUrlKindSelect.value === 'audio'
+        ? 'https://example.com/audio.mp3'
+        : 'https://example.com/character.png';
+      el.promptInput.placeholder = 'Опишите 720P-видео (4–12 с, по умолч. 5 с; для референсов используйте <Picture 1>, <Audio 1>)...';
+    }
+  }
+
   function renderComposerMeta() {
+    const isVideo = state.activeTools.includes('video');
     const chips = [];
+
     state.activeTools.forEach(toolKey => {
       const t = TOOLS[toolKey];
       if (!t) return;
@@ -1167,11 +1793,35 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       `);
     });
 
+    let imgOrdinal = 0;
+    let audioOrdinal = 0;
     pendingAttachments.forEach((att, idx) => {
+      let refTagBtn = '';
+      if (att.isImage) {
+        imgOrdinal += 1;
+        if (isVideo) {
+          const tag = `<Picture ${imgOrdinal}>`;
+          refTagBtn = `<button type="button" class="ref-tag-btn" data-insert-ref="${escapeHtml(tag)}" title="Вставить ${escapeHtml(tag)} в промпт">${escapeHtml(tag)}</button>`;
+        }
+      } else if (att.isAudio) {
+        audioOrdinal += 1;
+        if (isVideo) {
+          const tag = `<Audio ${audioOrdinal}>`;
+          refTagBtn = `<button type="button" class="ref-tag-btn" data-insert-ref="${escapeHtml(tag)}" title="Вставить ${escapeHtml(tag)} в промпт">${escapeHtml(tag)}</button>`;
+        }
+      }
+
+      const preview = att.isImage
+        ? `<img src="${escapeHtml(att.dataUrl || att.url || '')}" alt="" />`
+        : att.isAudio
+          ? '<span>🎵</span>'
+          : '<span>📄</span>';
+
       chips.push(`
         <span class="meta-chip">
-          ${att.isImage ? `<img src="${att.dataUrl}" alt="" />` : '<span>📄</span>'}
+          ${preview}
           <span>${escapeHtml(att.name)}</span>
+          ${refTagBtn}
           <button type="button" data-remove-att="${idx}" aria-label="Удалить файл">×</button>
         </span>
       `);
@@ -1185,6 +1835,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       btn.setAttribute('aria-checked', String(on));
     });
 
+    syncMediaOptionsBar();
     updateSendButtonState();
   }
 
@@ -1207,7 +1858,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Live NVIDIA NIM API Caller + Built-in Demo Fallback
+     Live NVIDIA NIM Chat API Caller
      ======================================================================== */
   async function callNvidiaApi(messagesHistory, resolvedModel, assistantMsg, onUpdate) {
     const customKey = getCustomApiKey();
@@ -1262,7 +1913,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       let errMsg = errText.slice(0, 180);
       try {
         const parsed = JSON.parse(errText);
-        if (parsed && parsed.error) errMsg = parsed.error + (parsed.details ? ` (${parsed.details.slice(0, 120)})` : '');
+        if (parsed && parsed.error) errMsg = parsed.error + (parsed.details ? ` (${parsed.details.slice(0, 140)})` : '');
       } catch {
         // Keep raw errMsg
       }
@@ -1309,6 +1960,213 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
   }
 
+  /* ========================================================================
+     Live Agnes Image 2.5 Flash Caller (Always 4K + Multimodal References)
+     ======================================================================== */
+  async function callAgnesImageApi(promptText, attachments, ratio) {
+    streamAbortController = new AbortController();
+    const refImages = (attachments || [])
+      .filter(a => a.isImage && (a.url || a.dataUrl))
+      .map(a => a.url || a.dataUrl);
+
+    const payload = {
+      prompt: promptText,
+      images: refImages,
+      stream: true
+    };
+    if (ratio) payload.ratio = ratio;
+
+    const res = await fetch(getImageEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: streamAbortController.signal
+    });
+
+    const contentType = res.headers.get('Content-Type') || '';
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      let msg = errText.slice(0, 220);
+      try {
+        const j = JSON.parse(errText);
+        if (j?.error) msg = j.error + (j.details ? ` — ${j.details}` : '');
+      } catch {
+        // raw
+      }
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+
+    if (contentType.includes('text/event-stream') && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResult = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const raw = trimmed.slice(5).trim();
+          if (!raw) continue;
+          let evt = null;
+          try {
+            evt = JSON.parse(raw);
+          } catch {
+            continue;
+          }
+          if (evt.type === 'error') {
+            throw new Error(evt.error + (evt.details ? ` — ${evt.details}` : ''));
+          }
+          if (evt.type === 'result') {
+            finalResult = evt;
+          }
+        }
+      }
+
+      if (!finalResult || !finalResult.url) {
+        throw new Error('Не удалось получить результат от Agnes Image 2.5 Flash');
+      }
+      return finalResult;
+    }
+
+    const data = await res.json();
+    if (!data || !data.url) {
+      throw new Error(data?.error || 'Не удалось получить изображение от Agnes Image 2.5 Flash');
+    }
+    return data;
+  }
+
+  /* ========================================================================
+     Live Agnes Video 2.5 Flash Caller (Always 720P, 4–12s, Refs up to 5i/3a)
+     ======================================================================== */
+  function waitAbortable(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal && signal.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(videoPollTimer);
+        videoPollTimer = null;
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      videoPollTimer = setTimeout(() => {
+        videoPollTimer = null;
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+    });
+  }
+
+  async function callAgnesVideoApi(promptText, attachments, ratio, seconds, onProgress) {
+    streamAbortController = new AbortController();
+    const signal = streamAbortController.signal;
+
+    const refImages = (attachments || [])
+      .filter(a => a.isImage && (a.url || a.dataUrl))
+      .map(a => a.url || a.dataUrl)
+      .slice(0, MAX_VIDEO_REF_IMAGES);
+
+    const refAudios = (attachments || [])
+      .filter(a => a.isAudio && (a.url || a.dataUrl))
+      .map(a => a.url || a.dataUrl)
+      .slice(0, MAX_VIDEO_REF_AUDIOS);
+
+    const createPayload = {
+      prompt: promptText,
+      seconds: String(seconds),
+      images: refImages,
+      audios: refAudios
+    };
+    if (ratio) createPayload.aspect_ratio = ratio;
+
+    onProgress({ status: 'creating', progress: 5, seconds: String(seconds), size: '720P', ratio: ratio || '16:9' });
+
+    const createRes = await fetch(getVideoEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(createPayload),
+      signal
+    });
+
+    const createJson = await createRes.json().catch(() => null);
+    if (!createRes.ok || !createJson?.video_id) {
+      const msg = createJson?.error
+        ? createJson.error + (createJson.details ? ` — ${createJson.details}` : '')
+        : `HTTP ${createRes.status}`;
+      throw new Error(msg);
+    }
+
+    const videoId = createJson.video_id;
+    const resolvedRatio = createJson.aspect_ratio || ratio || '16:9';
+    const resolvedSeconds = createJson.seconds || String(seconds);
+    onProgress({
+      status: createJson.status || 'queued',
+      progress: createJson.progress || 8,
+      seconds: resolvedSeconds,
+      size: '720P',
+      ratio: resolvedRatio
+    });
+
+    const maxPolls = 180; // up to ~6 minutes
+    for (let attempt = 0; attempt < maxPolls; attempt++) {
+      await waitAbortable(2000, signal);
+
+      const pollUrl = `${getVideoEndpoint()}?video_id=${encodeURIComponent(videoId)}`;
+      const pollRes = await fetch(pollUrl, { method: 'GET', cache: 'no-store', signal });
+      const pollJson = await pollRes.json().catch(() => null);
+
+      if (!pollRes.ok) {
+        const msg = pollJson?.error
+          ? pollJson.error + (pollJson.details ? ` — ${pollJson.details}` : '')
+          : `Ошибка проверки статуса (HTTP ${pollRes.status})`;
+        throw new Error(msg);
+      }
+
+      const st = String(pollJson?.status || 'in_progress').toLowerCase();
+      const prog = typeof pollJson?.progress === 'number' ? pollJson.progress : Math.min(92, 10 + attempt * 2);
+
+      onProgress({
+        status: st,
+        progress: prog,
+        seconds: pollJson?.seconds || resolvedSeconds,
+        size: pollJson?.size || '720P',
+        ratio: resolvedRatio
+      });
+
+      if (st === 'completed') {
+        if (!pollJson.url) {
+          throw new Error('Генерация завершилась, но Agnes API не вернул ссылку на видео');
+        }
+        return {
+          video_id: videoId,
+          url: pollJson.url,
+          seconds: pollJson.seconds || resolvedSeconds,
+          size: pollJson.size || '720P',
+          ratio: resolvedRatio,
+          mode: createJson.mode || (refImages.length || refAudios.length ? 'reference' : 'text')
+        };
+      }
+
+      if (st === 'failed' || st === 'error' || st === 'cancelled') {
+        const errDetail = pollJson?.error?.message || (typeof pollJson?.error === 'string' ? pollJson.error : '');
+        throw new Error(errDetail || 'Agnes Video 2.5 Flash не смог сгенерировать видео');
+      }
+    }
+
+    throw new Error('Превышено время ожидания генерации видео (6 минут)');
+  }
+
+  /* ========================================================================
+     Built-in Demo Fallback
+     ======================================================================== */
   function pickCuratedImage(promptText) {
     const p = promptText.toLowerCase();
     if (/стекл|призм|3d|абстракт|неон|glass|prism/.test(p)) {
@@ -1323,7 +2181,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
   function buildDemoResponse(userPrompt, attachments, resolvedModel) {
     const p = userPrompt.toLowerCase();
-    const useImage = state.activeTools.includes('image') || /создай изображ|сгенерируй изображ|нарисуй|визуальный референс|картинк|рендер/.test(p);
     const useData = /данн|метрик|таблиц|анализ|график|статистик|выручк|конверс/.test(p);
     const useIdeas = /придума|иде|концепц|нейминг|стартап|названи/.test(p);
     const usePlan = /план|дорожн|шаг|стратег|расписан/.test(p);
@@ -1334,26 +2191,11 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ? `Я изучил прикреплённые материалы (${attachments.map(a => `\`${a.name}\``).join(', ')}).\n\n`
       : '';
 
-    if (useImage) {
-      const chosen = pickCuratedImage(userPrompt);
-      const customImg = { ...chosen, id: 'gen-' + Date.now(), prompt: userPrompt };
-      if (!state.libraryImages.some(img => img.prompt === userPrompt)) {
-        state.libraryImages.unshift(customImg);
-        saveState();
-      }
-      return {
-        thinking: isThinkingModel ? 'Подбираю композицию, свет и оптику кадра под минималистичный бриф.' : null,
-        thinkingTime: '1.3 с',
-        content: `${attachNote}Сгенерировал изображение по вашему описанию с акцентом на чистую композицию, мягкий свет и сдержанную палитру.\n\nНажмите на кадр, чтобы открыть его в полном размере или сохранить.`,
-        image: customImg
-      };
-    }
-
     if (resolvedModel.routedForCode || state.activeTools.includes('artifact')) {
       return {
         thinking: `Обнаружена задача с кодом — Aloren Radon автоматически переключил маршрут на модель \`${resolvedModel.apiModel}\`. Продумываю чистую реализацию.`,
         thinkingTime: '1.5 с',
-        content: `${attachNote}Запрос распознан как задача разработки — при подключённом ключе NVIDIA NIM **Aloren Radon** автоматически отправляет его в \`moonshotai/kimi-k3.1-pro\`.
+        content: `${attachNote}Запрос распознан как задача разработки — при подключённом ключе NVIDIA NIM **Aloren Radon** автоматически отправляет его в \`minimaxai/minimax-m3.1-flash\`.
 
 \`\`\`javascript
 export async function streamAloren({ baseUrl, apiKey, model, messages, signal, onToken }) {
@@ -1383,7 +2225,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
 }
 \`\`\`
 
-Добавьте ваш ключ \`NVIDIA_API_KEY\` в переменные окружения Vercel (**Settings → Environment Variables**) и нажмите **Redeploy**, чтобы проверить живые ответы.`,
+Добавьте ключ \`NVIDIA_API_KEY\` в переменные окружения Vercel (**Settings → Environment Variables**) и нажмите **Redeploy**, чтобы проверить живые ответы.`,
         artifact: ARTIFACT_TEMPLATES.interactiveComponent
       };
     }
@@ -1412,7 +2254,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         thinkingTime: '1.2 с',
         content: `${attachNote}Вот 4 направления развития для **Aloren**:
 
-1. **Умная маршрутизация моделей** — пользователь общается в одном окне, а Aloren сам подбирает движок под текст, код или длинный анализ.
+1. **Умная маршрутизация моделей** — пользователь общается в одном окне, а Aloren сам подбирает движок под текст, код, 4K-изображения или 720P-видео.
 2. **Рабочие пространства проектов** — отдельные папки с собственной памятью, файлами и стилем ответов.
 3. **Живые Артефакты** — мгновенный предпросмотр HTML, графиков и документов рядом с чатом.
 4. **Прозрачное рассуждение** — аккуратный сворачиваемый блок хода мысли модели.`
@@ -1425,14 +2267,11 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         thinkingTime: '1.3 с',
         content: `${attachNote}Пошаговый план запуска **Aloren**:
 
-### Этап 1 · Проверка API (день 1)
-- Вставить ключ \`nvapi-...\` в \`index.html\` и проверить ответы всех 4 моделей (\`Radon\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`) и авто-маршрутизацию кода.
+### Этап 1 · Проверка ключей в Vercel
+- Добавить \`NVIDIA_API_KEY\` и \`AGNES_API_KEY\` в **Project Settings → Environment Variables** и сделать **Redeploy**.
 
-### Этап 2 · Серверный прокси (неделя 1)
-- Вынести ключ из фронтенда в бэкенд-прокси (например, на основе готового \`proxy.py\` или FastAPI) и подключить домен \`aloren.ru\`.
-
-### Этап 3 · Публичный запуск (неделя 2)
-- Добавить лимиты на пользователя, авторизацию и резервный провайдер на случай 429.`
+### Этап 2 · Проверка моделей и медиа
+- Проверить чат (\`Radon\`, авто-код \`minimax-m3.1-flash\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`), 4K-изображения (\`Agnes Image 2.5 Flash\`) и 720P-видео (\`Agnes Video 2.5 Flash\`).`
       };
     }
 
@@ -1443,7 +2282,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         content: `${attachNote}Минималистичный вариант анонса:
 
 > **Aloren — нейросеть для ясной работы.**
-> Пишите код, анализируйте документы, проверяйте гипотезы и создавайте визуальные концепции в спокойном и быстром интерфейсе. Ничего лишнего — только точные ответы и живые артефакты.`
+> Пишите код, анализируйте документы, генерируйте 4K-изображения и 720P-видео в спокойном и быстром интерфейсе.`
       };
     }
 
@@ -1456,6 +2295,9 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     };
   }
 
+  /* ========================================================================
+     Send / Stop Streaming Orchestrator
+     ======================================================================== */
   function stopStreaming() {
     if (streamAbortController) {
       streamAbortController.abort();
@@ -1465,6 +2307,16 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       clearTimeout(streamTimer);
       streamTimer = null;
     }
+    if (videoPollTimer) {
+      clearTimeout(videoPollTimer);
+      videoPollTimer = null;
+    }
+    if (streamRafId !== null) {
+      cancelAnimationFrame(streamRafId);
+      streamRafId = null;
+    }
+    pendingStreamMsg = null;
+
     if (isStreaming) {
       isStreaming = false;
       const msgs = getActiveMessages();
@@ -1472,14 +2324,15 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (last && last.role === 'assistant') {
         last.streaming = false;
         last.generatingImage = false;
+        last.videoJob = null;
+        finalizeAssistantMessage(last);
       }
       saveState();
-      renderChatMessages();
       updateSendButtonState();
     }
   }
 
-  async function sendMessage(overrideText = null) {
+  async function sendMessage(overrideText = null, overrideOptions = null) {
     if (isStreaming) {
       stopStreaming();
       return;
@@ -1489,8 +2342,13 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     if (!text && pendingAttachments.length === 0) return;
 
     const attachmentsCopy = [...pendingAttachments];
+    const requestedMediaRatio = overrideOptions?.ratio ?? mediaRatio;
+    const requestedMediaDuration = overrideOptions?.duration ?? mediaDuration;
+    const mediaMode = overrideOptions?.mediaMode || detectMediaMode(text);
+
     pendingAttachments = [];
     el.promptInput.value = '';
+    el.mediaUrlRow.hidden = true;
     autoResizeTextarea();
 
     let targetMessages;
@@ -1515,36 +2373,200 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       targetMessages = chat.messages;
     }
 
-    targetMessages.push({
+    const userMsg = {
       id: 'u-' + Date.now(),
       role: 'user',
-      content: text || 'Посмотри прикреплённые файлы',
+      content: text || (mediaMode === 'video' ? 'Сгенерируй видео по прикреплённым референсам' : mediaMode === 'image' ? 'Создай 4K-изображение по референсу' : 'Посмотри прикреплённые файлы'),
       attachments: attachmentsCopy
-    });
+    };
+    targetMessages.push(userMsg);
 
     const resolved = resolveModelForRequest(text, attachmentsCopy);
     const assistantMsg = {
       id: 'a-' + (Date.now() + 1),
       role: 'assistant',
-      model: resolved.displayName,
-      routedForCode: resolved.routedForCode,
-      resolvedApiModel: resolved.apiModel,
+      model: mediaMode === 'image'
+        ? 'Agnes Image 2.5 Flash'
+        : mediaMode === 'video'
+          ? 'Agnes Video 2.5 Flash'
+          : resolved.displayName,
+      routedForCode: mediaMode ? false : resolved.routedForCode,
+      resolvedApiModel: mediaMode === 'image'
+        ? 'agnes-image-2.5-flash'
+        : mediaMode === 'video'
+          ? 'agnes-video-2.5-flash'
+          : resolved.apiModel,
       content: '',
       streaming: true
     };
     targetMessages.push(assistantMsg);
 
     isStreaming = true;
+    autoScrollPinned = true;
     renderComposerMeta();
     renderSidebarHistory();
-    renderChatMessages();
+
+    // Append ONLY the 2 new rows instead of rebuilding the entire chat DOM
+    appendMessageRow(userMsg, targetMessages.length - 2);
+    appendMessageRow(assistantMsg, targetMessages.length - 1);
+    scrollToBottom(true);
     updateSendButtonState();
 
+    // ----------------------------------------------------------------------
+    // BRANCH 1: Agnes Image 2.5 Flash (Always 4K + Multimodal References)
+    // ----------------------------------------------------------------------
+    if (mediaMode === 'image') {
+      const effectiveRatio = resolveMediaRatio(text, attachmentsCopy, requestedMediaRatio, IMAGE_RATIOS);
+      const refCount = attachmentsCopy.filter(a => a.isImage).length;
+      assistantMsg.generatingImage = true;
+      scheduleStreamRender(assistantMsg);
+
+      if (serverAgnesConfigured) {
+        try {
+          const result = await callAgnesImageApi(text || 'Высокодетализированная сцена', attachmentsCopy, effectiveRatio);
+          const ratioLabel = result.ratio && result.ratio !== 'auto' ? result.ratio : (effectiveRatio || 'Авто');
+          const imgObj = {
+            id: 'agnes-img-' + Date.now(),
+            src: result.url,
+            title: 'Agnes Image 2.5 Flash',
+            ratio: ratioLabel,
+            size: '4K',
+            prompt: text
+          };
+          assistantMsg.generatingImage = false;
+          assistantMsg.image = imgObj;
+          assistantMsg.content = `Сгенерировано изображение **4K** (${ratioLabel})${refCount ? ` с учётом ${refCount} референс-фото` : ''}.${result.revised_prompt ? `\n\n> ${result.revised_prompt}` : ''}`;
+
+          state.libraryImages.unshift(imgObj);
+        } catch (err) {
+          assistantMsg.generatingImage = false;
+          if (err.name !== 'AbortError') {
+            assistantMsg.content = `> **Ошибка Agnes Image 2.5 Flash**: ${err.message}`;
+          }
+        } finally {
+          isStreaming = false;
+          assistantMsg.streaming = false;
+          state.activeTools = state.activeTools.filter(t => t !== 'image');
+          mediaRatio = 'auto';
+          renderComposerMeta();
+          saveState();
+          finalizeAssistantMessage(assistantMsg);
+          updateSendButtonState();
+        }
+        return;
+      }
+
+      // Demo fallback when AGNES_API_KEY is not set yet
+      streamTimer = setTimeout(() => {
+        if (!isStreaming) return;
+        const chosen = pickCuratedImage(text);
+        const demoImg = {
+          ...chosen,
+          id: 'gen-' + Date.now(),
+          ratio: effectiveRatio || 'Авто',
+          size: '4K',
+          prompt: text
+        };
+        assistantMsg.generatingImage = false;
+        assistantMsg.image = demoImg;
+        assistantMsg.content = `Сейчас активен **демо-режим** Agnes Image 2.5 Flash (**4K**, ратио: **${effectiveRatio || 'Авто'}**${refCount ? `, референсов: ${refCount}` : ''}).\n\nДобавьте переменную \`AGNES_API_KEY\` в Vercel (**Settings → Environment Variables**) и сделайте **Redeploy**, чтобы запускать живую 4K-генерацию.`;
+        if (!state.libraryImages.some(img => img.prompt === text)) {
+          state.libraryImages.unshift(demoImg);
+        }
+        isStreaming = false;
+        assistantMsg.streaming = false;
+        state.activeTools = state.activeTools.filter(t => t !== 'image');
+        mediaRatio = 'auto';
+        renderComposerMeta();
+        saveState();
+        finalizeAssistantMessage(assistantMsg);
+        updateSendButtonState();
+      }, 650);
+      return;
+    }
+
+    // ----------------------------------------------------------------------
+    // BRANCH 2: Agnes Video 2.5 Flash (Always 720P, 4–12s default 5s, Refs)
+    // ----------------------------------------------------------------------
+    if (mediaMode === 'video') {
+      const effectiveRatio = resolveMediaRatio(text, attachmentsCopy, requestedMediaRatio, VIDEO_RATIOS);
+      const effectiveSeconds = resolveVideoSeconds(text, requestedMediaDuration);
+      const refImgs = attachmentsCopy.filter(a => a.isImage).length;
+      const refAuds = attachmentsCopy.filter(a => a.isAudio).length;
+
+      if (serverAgnesConfigured) {
+        try {
+          const result = await callAgnesVideoApi(
+            text || 'Плавная кинематографичная сцена',
+            attachmentsCopy,
+            effectiveRatio,
+            effectiveSeconds,
+            (job) => {
+              assistantMsg.videoJob = job;
+              scheduleStreamRender(assistantMsg);
+            }
+          );
+
+          const videoObj = {
+            id: 'agnes-vid-' + Date.now(),
+            url: result.url,
+            title: 'Agnes Video 2.5 Flash',
+            prompt: text,
+            size: result.size || '720P',
+            ratio: result.ratio || effectiveRatio || '16:9',
+            seconds: result.seconds || String(effectiveSeconds),
+            mode: result.mode
+          };
+          assistantMsg.videoJob = null;
+          assistantMsg.video = videoObj;
+
+          const refSummary = (refImgs || refAuds)
+            ? ` · референсы: ${[refImgs ? `${refImgs} фото` : '', refAuds ? `${refAuds} аудио` : ''].filter(Boolean).join(', ')}`
+            : '';
+          assistantMsg.content = `Готово видео **${videoObj.size}** (${videoObj.ratio}, **${videoObj.seconds} с**${refSummary}).`;
+
+          state.libraryVideos.unshift(videoObj);
+        } catch (err) {
+          assistantMsg.videoJob = null;
+          if (err.name !== 'AbortError') {
+            assistantMsg.content = `> **Ошибка Agnes Video 2.5 Flash**: ${err.message}`;
+          }
+        } finally {
+          isStreaming = false;
+          assistantMsg.streaming = false;
+          state.activeTools = state.activeTools.filter(t => t !== 'video');
+          mediaRatio = 'auto';
+          mediaDuration = 'auto';
+          renderComposerMeta();
+          saveState();
+          finalizeAssistantMessage(assistantMsg);
+          updateSendButtonState();
+        }
+        return;
+      }
+
+      // Informative fallback when AGNES_API_KEY is not yet configured in Vercel
+      assistantMsg.content = `Для генерации видео через **Agnes Video 2.5 Flash** (**720P**, **${effectiveSeconds} с**, ратио: **${effectiveRatio || 'Авто (16:9)'}**${refImgs || refAuds ? `, референсов: ${refImgs} фото, ${refAuds} аудио` : ''}) добавьте переменную \`AGNES_API_KEY\` в Vercel (**Settings → Environment Variables**) и выполните **Redeploy**.`;
+      isStreaming = false;
+      assistantMsg.streaming = false;
+      state.activeTools = state.activeTools.filter(t => t !== 'video');
+      mediaRatio = 'auto';
+      mediaDuration = 'auto';
+      renderComposerMeta();
+      saveState();
+      finalizeAssistantMessage(assistantMsg);
+      updateSendButtonState();
+      return;
+    }
+
+    // ----------------------------------------------------------------------
+    // BRANCH 3: Live NVIDIA NIM Chat Streaming (Zero-Jitter Incremental DOM)
+    // ----------------------------------------------------------------------
     const hasApi = hasActiveApi();
-    if (hasApi && !state.activeTools.includes('image')) {
+    if (hasApi) {
       try {
         await callNvidiaApi(targetMessages.slice(0, -1), resolved, assistantMsg, () => {
-          renderChatMessages();
+          scheduleStreamRender(assistantMsg);
         });
         const liveHtmlArtifact = extractHtmlArtifactFromMarkdown(assistantMsg.content);
         if (liveHtmlArtifact) {
@@ -1563,7 +2585,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         isStreaming = false;
         assistantMsg.streaming = false;
         saveState();
-        renderChatMessages();
+        finalizeAssistantMessage(assistantMsg);
         updateSendButtonState();
         if (assistantMsg.artifact && window.innerWidth > 960) {
           openArtifactPanel(assistantMsg.artifact);
@@ -1572,14 +2594,13 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       return;
     }
 
-    // Built-in Demo Engine when API key is not yet set
+    // ----------------------------------------------------------------------
+    // BRANCH 4: Built-in Demo Engine (Incremental Updates, Zero Jitter)
+    // ----------------------------------------------------------------------
     const demo = buildDemoResponse(text || 'анализ файла', attachmentsCopy, resolved);
     if (demo.thinking) {
       assistantMsg.thinking = demo.thinking;
       assistantMsg.thinkingTime = demo.thinkingTime;
-    }
-    if (demo.image) {
-      assistantMsg.generatingImage = true;
     }
 
     const fullText = demo.content;
@@ -1591,40 +2612,24 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       const step = state.model === 'nitrogen' ? 4 : 2;
       assistantMsg.content += chunks.slice(idx, idx + step).join('');
       idx += step;
-      renderChatMessages();
+      scheduleStreamRender(assistantMsg);
 
       if (idx < chunks.length) {
         streamTimer = setTimeout(tick, resolved.speed + Math.random() * 14);
       } else {
-        if (demo.image) {
-          streamTimer = setTimeout(() => {
-            assistantMsg.generatingImage = false;
-            assistantMsg.image = demo.image;
-            finishDemoStream();
-          }, 550);
-        } else {
-          if (demo.artifact) assistantMsg.artifact = demo.artifact;
-          finishDemoStream();
+        if (demo.artifact) assistantMsg.artifact = demo.artifact;
+        isStreaming = false;
+        assistantMsg.streaming = false;
+        saveState();
+        finalizeAssistantMessage(assistantMsg);
+        updateSendButtonState();
+        if (demo.artifact && window.innerWidth > 960) {
+          openArtifactPanel(demo.artifact);
         }
       }
     }
 
-    function finishDemoStream() {
-      isStreaming = false;
-      assistantMsg.streaming = false;
-      if (demo.image) {
-        state.activeTools = state.activeTools.filter(t => t !== 'image');
-        renderComposerMeta();
-      }
-      saveState();
-      renderChatMessages();
-      updateSendButtonState();
-      if (demo.artifact && window.innerWidth > 960) {
-        openArtifactPanel(demo.artifact);
-      }
-    }
-
-    streamTimer = setTimeout(tick, 180);
+    streamTimer = setTimeout(tick, 140);
   }
 
   /* ========================================================================
@@ -1664,7 +2669,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
   }
 
   /* ========================================================================
-     Secondary Views
+     Secondary Views (Library, Assistants, Studio)
      ======================================================================== */
   function renderLibrary(filter = 'all') {
     const items = [];
@@ -1674,10 +2679,28 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
           <article class="library-card" data-open-lightbox="${escapeHtml(img.id)}">
             <div class="library-thumb">
               <img src="${escapeHtml(img.src)}" alt="${escapeHtml(img.title)}" loading="lazy" />
+              <span class="library-badge-overlay">${escapeHtml(img.size || '4K')} · ${escapeHtml(img.ratio || 'Авто')}</span>
             </div>
             <div class="library-card-info">
               <div class="library-card-title">${escapeHtml(img.title)}</div>
               <div class="library-card-meta">${escapeHtml(img.prompt)}</div>
+            </div>
+          </article>
+        `);
+      });
+    }
+
+    if (filter === 'all' || filter === 'video') {
+      state.libraryVideos.forEach(vid => {
+        items.push(`
+          <article class="library-card">
+            <div class="library-thumb">
+              <video controls playsinline preload="metadata" src="${escapeHtml(vid.url)}"></video>
+              <span class="library-badge-overlay">${escapeHtml(vid.size || '720P')} · ${escapeHtml(vid.seconds || '5')} с</span>
+            </div>
+            <div class="library-card-info">
+              <div class="library-card-title">${escapeHtml(vid.title || 'Agnes Video 2.5 Flash')}</div>
+              <div class="library-card-meta">${escapeHtml(vid.prompt || '')}</div>
             </div>
           </article>
         `);
@@ -1701,6 +2724,11 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
           </article>
         `);
       });
+    }
+
+    if (!items.length) {
+      el.libraryGrid.innerHTML = '<div class="search-empty">Пока ничего не сохранено в этой категории</div>';
+      return;
     }
 
     el.libraryGrid.innerHTML = items.join('');
@@ -1729,6 +2757,80 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     `).join('');
   }
 
+  function syncStudioUI() {
+    const isVideo = studioMode === 'video';
+    el.studioModeTabs.querySelectorAll('.seg-tab').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.studioMode === studioMode);
+    });
+
+    el.studioPromptLabel.textContent = isVideo
+      ? 'Опишите сцену (Agnes Video 2.5 Flash · всегда 720P, до 5 фото и 3 аудио)'
+      : 'Опишите сцену (Agnes Image 2.5 Flash · всегда 4K, поддержка референс-фото)';
+
+    el.studioPromptInput.placeholder = isVideo
+      ? 'Например: серебристый спорткар медленно едет по мокрой улице неонового города, плавное движение камеры, можно ссылаться на <Picture 1> и <Audio 1>...'
+      : 'Например: минималистичный бетонный интерьер на рассвете, мягкие геометрические тени, тёплая терракотовая стена, 35мм...';
+
+    el.studioAddAudioRefBtn.hidden = !isVideo;
+    el.studioDurationGroup.hidden = !isVideo;
+    el.studioStyleGroup.hidden = isVideo;
+
+    el.studioRatioPills.querySelectorAll('.studio-img-only').forEach(p => {
+      p.hidden = isVideo;
+    });
+    if (isVideo && studioRatio !== 'auto' && !VIDEO_RATIOS.includes(studioRatio)) {
+      studioRatio = 'auto';
+      el.studioRatioPills.querySelectorAll('.studio-pill').forEach(p => {
+        p.classList.toggle('is-active', p.dataset.ratio === 'auto');
+      });
+    }
+
+    if (!isVideo) {
+      studioRefs = studioRefs.filter(r => r.isImage);
+    }
+
+    renderStudioRefsChips();
+  }
+
+  function renderStudioRefsChips() {
+    const isVideo = studioMode === 'video';
+    const imgCount = studioRefs.filter(r => r.isImage).length;
+    const audioCount = studioRefs.filter(r => r.isAudio).length;
+
+    el.studioAddImageRefBtn.textContent = isVideo
+      ? `+ Референс фото (${imgCount}/${MAX_VIDEO_REF_IMAGES})`
+      : `+ Референс фото${imgCount ? ` (${imgCount})` : ''}`;
+    el.studioAddAudioRefBtn.textContent = `+ Референс аудио (${audioCount}/${MAX_VIDEO_REF_AUDIOS})`;
+
+    if (!studioRefs.length) {
+      el.studioRefsChips.innerHTML = '';
+      el.studioRefsChips.hidden = true;
+      return;
+    }
+
+    let imgOrd = 0;
+    let audOrd = 0;
+    el.studioRefsChips.innerHTML = studioRefs.map((att, idx) => {
+      let tagHtml = '';
+      if (isVideo && att.isImage) {
+        imgOrd += 1;
+        tagHtml = `<span class="ref-tag-btn">&lt;Picture ${imgOrd}&gt;</span>`;
+      } else if (isVideo && att.isAudio) {
+        audOrd += 1;
+        tagHtml = `<span class="ref-tag-btn">&lt;Audio ${audOrd}&gt;</span>`;
+      }
+      return `
+        <span class="meta-chip">
+          ${att.isImage ? `<img src="${escapeHtml(att.dataUrl || att.url || '')}" alt="" />` : '<span>🎵</span>'}
+          <span>${escapeHtml(att.name)}</span>
+          ${tagHtml}
+          <button type="button" data-remove-studio-ref="${idx}" aria-label="Удалить референс">×</button>
+        </span>
+      `;
+    }).join('');
+    el.studioRefsChips.hidden = false;
+  }
+
   function renderStudioShowcase() {
     el.studioShowcase.innerHTML = CURATED_IMAGES.map(img => `
       <article class="library-card" data-studio-preset="${escapeHtml(img.id)}">
@@ -1741,6 +2843,38 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         </div>
       </article>
     `).join('');
+  }
+
+  function attachLibraryImageAsReference(imageId, targetTool) {
+    const img = state.libraryImages.find(i => i.id === imageId) || CURATED_IMAGES.find(i => i.id === imageId);
+    if (!img) return;
+
+    const resolvedUrl = /^https?:\/\//i.test(img.src)
+      ? img.src
+      : (window.location && /^https?:$/i.test(window.location.protocol) && !/^data:/i.test(img.src)
+        ? new URL(img.src, window.location.href).href
+        : '');
+    if (targetTool === 'video' && pendingAttachments.filter(a => a.isImage).length >= MAX_VIDEO_REF_IMAGES) {
+      showToast(`Максимум ${MAX_VIDEO_REF_IMAGES} референс-изображений для видео`);
+      return;
+    }
+
+    state.activeTools = state.activeTools.filter(t => t !== 'image' && t !== 'video');
+    state.activeTools.push(targetTool);
+
+    pendingAttachments.push({
+      name: img.title || 'reference.png',
+      kind: 'image',
+      isImage: true,
+      isAudio: false,
+      url: resolvedUrl,
+      dataUrl: img.src
+    });
+
+    switchView('chat');
+    renderComposerMeta();
+    el.promptInput.focus();
+    showToast(targetTool === 'video' ? 'Изображение добавлено как референс для видео' : 'Изображение добавлено как референс');
   }
 
   /* ========================================================================
@@ -1786,10 +2920,10 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     lightboxItem = img;
     el.lightboxImg.src = img.src;
     el.lightboxImg.alt = img.title;
-    el.lightboxTitle.textContent = img.title;
+    el.lightboxTitle.textContent = `${img.title} · ${img.size || '4K'} · ${img.ratio || 'Авто'}`;
     el.lightboxPrompt.textContent = img.prompt;
     el.lightboxDownload.href = img.src;
-    el.lightboxDownload.setAttribute('download', `${img.id}.jpg`);
+    el.lightboxDownload.setAttribute('download', `${img.id}.png`);
     openModal('lightboxModal');
   }
 
@@ -1798,7 +2932,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     const matches = state.chats.filter(c => {
       if (!q) return true;
       if (c.title.toLowerCase().includes(q)) return true;
-      return c.messages.some(m => m.content.toLowerCase().includes(q));
+      return c.messages.some(m => (m.content || '').toLowerCase().includes(q));
     });
 
     if (!matches.length) {
@@ -1807,7 +2941,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     }
 
     el.searchResults.innerHTML = matches.map(c => {
-      const snippet = c.messages[c.messages.length - 1]?.content.replace(/\s+/g, ' ').slice(0, 95) || '';
+      const snippet = (c.messages[c.messages.length - 1]?.content || '').replace(/\s+/g, ' ').slice(0, 95);
       return `
         <button class="search-result-item" data-jump-chat="${escapeHtml(c.id)}" type="button">
           <span class="search-result-title">${escapeHtml(c.title)}</span>
@@ -1821,6 +2955,20 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
      Event Listeners
      ======================================================================== */
   function bindEvents() {
+    // Passive scroll tracker so user can freely scroll up during streaming without jitter
+    el.messagesScroll.addEventListener('scroll', () => {
+      const dist = el.messagesScroll.scrollHeight - el.messagesScroll.scrollTop - el.messagesScroll.clientHeight;
+      autoScrollPinned = dist < 80;
+      updateScrollToBottomBtn();
+    }, { passive: true });
+
+    if (el.scrollToBottomBtn) {
+      el.scrollToBottomBtn.addEventListener('click', () => {
+        autoScrollPinned = true;
+        scrollToBottom(true);
+      });
+    }
+
     const toggleSidebar = () => el.appShell.classList.toggle('sidebar-collapsed');
     el.sidebarCloseBtn.addEventListener('click', toggleSidebar);
     el.sidebarOpenBtn.addEventListener('click', toggleSidebar);
@@ -1928,6 +3076,9 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (state.activeTools.includes(tool)) {
         state.activeTools = state.activeTools.filter(t => t !== tool);
       } else {
+        // Keep image and video mutually exclusive
+        if (tool === 'image') state.activeTools = state.activeTools.filter(t => t !== 'video');
+        if (tool === 'video') state.activeTools = state.activeTools.filter(t => t !== 'image');
         state.activeTools.push(tool);
       }
       renderComposerMeta();
@@ -1935,7 +3086,57 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       el.promptInput.focus();
     });
 
+    // Media options bar controls
+    el.mediaRatioSelect.addEventListener('change', () => {
+      mediaRatio = el.mediaRatioSelect.value || 'auto';
+    });
+
+    el.mediaDurationSelect.addEventListener('change', () => {
+      mediaDuration = el.mediaDurationSelect.value || 'auto';
+    });
+
+    el.mediaAddPhotoBtn.addEventListener('click', () => el.refImageInput.click());
+    el.mediaAddAudioBtn.addEventListener('click', () => el.refAudioInput.click());
+
+    el.mediaAddUrlBtn.addEventListener('click', () => {
+      el.mediaUrlRow.hidden = !el.mediaUrlRow.hidden;
+      if (!el.mediaUrlRow.hidden) {
+        el.mediaUrlInput.focus();
+      }
+    });
+
+    el.mediaUrlKindSelect.addEventListener('change', () => {
+      el.mediaUrlInput.placeholder = el.mediaUrlKindSelect.value === 'audio'
+        ? 'https://example.com/audio.mp3'
+        : 'https://example.com/character.png';
+    });
+
+    const confirmMediaUrl = () => {
+      const isVideo = state.activeTools.includes('video');
+      const kind = isVideo ? el.mediaUrlKindSelect.value : 'image';
+      if (addUrlToRefList(el.mediaUrlInput.value, kind, pendingAttachments, isVideo)) {
+        el.mediaUrlInput.value = '';
+        el.mediaUrlRow.hidden = true;
+        renderComposerMeta();
+      }
+    };
+    el.mediaUrlConfirmBtn.addEventListener('click', confirmMediaUrl);
+    el.mediaUrlCancelBtn.addEventListener('click', () => {
+      el.mediaUrlRow.hidden = true;
+    });
+    el.mediaUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmMediaUrl();
+      }
+    });
+
     el.composerMeta.addEventListener('click', (e) => {
+      const insertBtn = e.target.closest('[data-insert-ref]');
+      if (insertBtn) {
+        insertTextIntoPrompt(insertBtn.dataset.insertRef);
+        return;
+      }
       const rmTool = e.target.closest('[data-remove-tool]');
       if (rmTool) {
         state.activeTools = state.activeTools.filter(t => t !== rmTool.dataset.removeTool);
@@ -1950,23 +3151,25 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     });
 
     el.attachFileBtn.addEventListener('click', () => el.fileInput.click());
-    el.fileInput.addEventListener('change', (e) => {
+    el.fileInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
-      files.forEach(file => {
-        const isImage = file.type.startsWith('image/');
-        if (isImage) {
-          const reader = new FileReader();
-          reader.onload = () => {
-            pendingAttachments.push({ name: file.name, isImage: true, dataUrl: reader.result });
-            renderComposerMeta();
-          };
-          reader.readAsDataURL(file);
-        } else {
-          pendingAttachments.push({ name: file.name, isImage: false });
-          renderComposerMeta();
-        }
-      });
+      await addFilesToList(files, pendingAttachments, { isVideoMode: state.activeTools.includes('video') });
+      renderComposerMeta();
       el.fileInput.value = '';
+    });
+
+    el.refImageInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      await addFilesToList(files, pendingAttachments, { isVideoMode: state.activeTools.includes('video'), mediaOnly: true });
+      renderComposerMeta();
+      el.refImageInput.value = '';
+    });
+
+    el.refAudioInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      await addFilesToList(files, pendingAttachments, { isVideoMode: true, mediaOnly: true });
+      renderComposerMeta();
+      el.refAudioInput.value = '';
     });
 
     let recognition = null;
@@ -2017,7 +3220,8 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     el.sendBtn.addEventListener('click', () => sendMessage());
 
     const chipPrompts = {
-      image: { prompt: 'Создай изображение: минималистичная архитектура в мягком утреннем свете с контрастными тенями', tool: 'image' },
+      image: { prompt: 'Минималистичная архитектура в мягком утреннем свете с контрастными тенями, фотореализм 35мм', tool: 'image' },
+      video: { prompt: 'Плавный пролёт камеры над минималистичным горным озером на рассвете, лёгкий туман над водой, мягкий золотой свет', tool: 'video' },
       data: { prompt: 'Проанализируй квартальные метрики продукта и построй наглядный график роста' },
       ideate: { prompt: 'Придумай 4 сильные продуктовые концепции для запуска нейросети Aloren' },
       code: { prompt: 'Напиши чистый JavaScript-клиент для потокового чтения ответов ИИ через SSE' },
@@ -2039,7 +3243,8 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (!pill) return;
       const cfg = chipPrompts[pill.dataset.chip];
       if (!cfg) return;
-      if (cfg.tool && !state.activeTools.includes(cfg.tool)) {
+      if (cfg.tool) {
+        state.activeTools = state.activeTools.filter(t => t !== 'image' && t !== 'video');
         state.activeTools.push(cfg.tool);
         renderComposerMeta();
       }
@@ -2055,6 +3260,16 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       const codeCopy = e.target.closest('[data-copy-code]');
       if (codeCopy) {
         copyToClipboard(codeCopy.dataset.copyCode, 'Код скопирован');
+        return;
+      }
+      const imgRefBtn = e.target.closest('[data-use-as-img-ref]');
+      if (imgRefBtn) {
+        attachLibraryImageAsReference(imgRefBtn.dataset.useAsImgRef, 'image');
+        return;
+      }
+      const vidRefBtn = e.target.closest('[data-use-as-vid-ref]');
+      if (vidRefBtn) {
+        attachLibraryImageAsReference(vidRefBtn.dataset.useAsVidRef, 'video');
         return;
       }
       const lb = e.target.closest('[data-open-lightbox]');
@@ -2081,12 +3296,21 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         } else if (action === 'like') {
           msg.liked = !msg.liked;
           saveState();
-          renderChatMessages();
+          actionBtn.classList.toggle('is-active', Boolean(msg.liked));
         } else if (action === 'regen') {
           const prevUser = msgs[idx - 1];
           if (prevUser && prevUser.role === 'user') {
+            const regenMediaMode = msg.resolvedApiModel === 'agnes-image-2.5-flash'
+              ? 'image'
+              : msg.resolvedApiModel === 'agnes-video-2.5-flash'
+                ? 'video'
+                : null;
+            if (Array.isArray(prevUser.attachments) && prevUser.attachments.length) {
+              pendingAttachments = [...prevUser.attachments];
+            }
             msgs.splice(idx - 1, 2);
-            sendMessage(prevUser.content);
+            renderChatMessages();
+            sendMessage(prevUser.content, regenMediaMode ? { mediaMode: regenMediaMode } : null);
           }
         }
       }
@@ -2152,6 +3376,47 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       el.promptInput.focus();
     });
 
+    // Studio Mode & Controls
+    el.studioModeTabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('.seg-tab');
+      if (!tab) return;
+      studioMode = tab.dataset.studioMode;
+      syncStudioUI();
+    });
+
+    el.studioAddImageRefBtn.addEventListener('click', () => el.studioImageRefInput.click());
+    el.studioAddAudioRefBtn.addEventListener('click', () => el.studioAudioRefInput.click());
+
+    el.studioImageRefInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      await addFilesToList(files, studioRefs, { isVideoMode: studioMode === 'video', mediaOnly: true });
+      renderStudioRefsChips();
+      el.studioImageRefInput.value = '';
+    });
+
+    el.studioAudioRefInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      await addFilesToList(files, studioRefs, { isVideoMode: true, mediaOnly: true });
+      renderStudioRefsChips();
+      el.studioAudioRefInput.value = '';
+    });
+
+    el.studioAddRefUrlBtn.addEventListener('click', () => {
+      const isVideo = studioMode === 'video';
+      const preferred = isVideo ? 'auto' : 'image';
+      if (addUrlToRefList(el.studioRefUrlInput.value, preferred, studioRefs, isVideo)) {
+        el.studioRefUrlInput.value = '';
+        renderStudioRefsChips();
+      }
+    });
+
+    el.studioRefsChips.addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-remove-studio-ref]');
+      if (!rm) return;
+      studioRefs.splice(Number(rm.dataset.removeStudioRef), 1);
+      renderStudioRefsChips();
+    });
+
     el.studioStylePills.addEventListener('click', (e) => {
       const pill = e.target.closest('.studio-pill');
       if (!pill) return;
@@ -2168,21 +3433,48 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       studioRatio = pill.dataset.ratio;
     });
 
+    el.studioDurationPills.addEventListener('click', (e) => {
+      const pill = e.target.closest('.studio-pill');
+      if (!pill) return;
+      el.studioDurationPills.querySelectorAll('.studio-pill').forEach(p => p.classList.remove('is-active'));
+      pill.classList.add('is-active');
+      studioDuration = pill.dataset.duration;
+    });
+
     el.studioGenerateBtn.addEventListener('click', () => {
       const styleNames = {
+        none: '',
         architecture: 'архитектурный минимализм',
         glass: 'абстрактное 3D-стекло',
         wabi: 'интерьер ваби-саби и керамика',
         landscape: 'минималистичный горный пейзаж'
       };
       const raw = el.studioPromptInput.value.trim();
+      const refsCopy = [...studioRefs];
+      studioRefs = [];
+      renderStudioRefsChips();
+
+      if (studioMode === 'video') {
+        const prompt = raw || 'Кинематографичная плавная сцена, естественный свет, высокая детализация';
+        pendingAttachments = refsCopy;
+        state.activeTools = ['video'];
+        mediaRatio = studioRatio;
+        mediaDuration = studioDuration;
+        startNewChat({ keepAttachments: true, keepTools: true });
+        sendMessage(prompt, { mediaMode: 'video', ratio: studioRatio, duration: studioDuration });
+        return;
+      }
+
+      const styleSuffix = styleNames[studioStyle] ? `, стиль: ${styleNames[studioStyle]}` : '';
       const prompt = raw
-        ? `Создай изображение (${studioRatio}, ${styleNames[studioStyle]}): ${raw}`
-        : `Создай изображение (${studioRatio}): ${styleNames[studioStyle]}, мягкий естественный свет`;
-      startNewChat();
-      if (!state.activeTools.includes('image')) state.activeTools.push('image');
-      renderComposerMeta();
-      sendMessage(prompt);
+        ? `${raw}${styleSuffix}`
+        : `${styleNames[studioStyle] || 'минималистичная архитектурная композиция'}, мягкий естественный свет`;
+
+      pendingAttachments = refsCopy;
+      state.activeTools = ['image'];
+      mediaRatio = studioRatio;
+      startNewChat({ keepAttachments: true, keepTools: true });
+      sendMessage(prompt, { mediaMode: 'image', ratio: studioRatio });
     });
 
     el.studioShowcase.addEventListener('click', (e) => {
@@ -2242,7 +3534,8 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
 
     el.clearAllChatsBtn.addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
-      state = { ...defaultState, chats: createSeedChats(), libraryImages: [...CURATED_IMAGES] };
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      state = { ...defaultState, chats: createSeedChats(), libraryImages: [...CURATED_IMAGES], libraryVideos: [] };
       applyThemeAndFont();
       applyModelUI();
       startNewChat();
@@ -2252,13 +3545,22 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
 
     el.lightboxReuseBtn.addEventListener('click', () => {
       if (!lightboxItem) return;
-      const p = `Создай изображение: ${lightboxItem.prompt}`;
+      const p = lightboxItem.prompt;
       closeModal('lightboxModal');
       startNewChat();
-      if (!state.activeTools.includes('image')) state.activeTools.push('image');
+      state.activeTools = ['image'];
       renderComposerMeta();
-      sendMessage(p);
+      sendMessage(p, { mediaMode: 'image', ratio: 'auto' });
     });
+
+    if (el.lightboxRefVideoBtn) {
+      el.lightboxRefVideoBtn.addEventListener('click', () => {
+        if (!lightboxItem) return;
+        const id = lightboxItem.id;
+        closeModal('lightboxModal');
+        attachLibraryImageAsReference(id, 'video');
+      });
+    }
 
     document.addEventListener('click', (e) => {
       const closeBtn = e.target.closest('[data-close-modal]');
