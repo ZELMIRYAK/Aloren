@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Aloren — Client Application Engine, NVIDIA NIM Router & Agnes AI Media
+   Aloren — Client Application Engine, Model Router & Media Generation
    ========================================================================== */
 
 (function () {
@@ -41,13 +41,9 @@
   };
 
   const IMAGE_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'];
-  const VIDEO_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'];
-  const MAX_VIDEO_REF_IMAGES = 5;
-  const MAX_VIDEO_REF_AUDIOS = 3;
 
   const TOOLS = {
     image: { label: 'Создать изображение', short: 'Изображение · 4K' },
-    video: { label: 'Создать видео', short: 'Видео · 720P' },
     search: { label: 'Поиск в интернете', short: 'Веб-поиск' },
     research: { label: 'Глубокое исследование', short: 'Исследование' },
     artifact: { label: 'Артефакты и код', short: 'Код и артефакты' }
@@ -405,8 +401,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
           {
             id: 'm-302',
             role: 'assistant',
-            model: 'Agnes Image 2.5 Flash',
-            resolvedApiModel: 'agnes-image-2.5-flash',
+            model: 'Aloren',
+            mediaKind: 'image',
             content: 'Подготовил визуальный референс в эстетике современного **ваби-саби**: матовая терракотовая штукатурка, мягкий боковой солнечный свет и сдержанная архитектурная геометрия.',
             image: CURATED_IMAGES[2]
           }
@@ -419,7 +415,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
      Vercel Server API Detection & Smart Routers
      ======================================================================== */
   let serverApiConfigured = false;
-  let serverAgnesConfigured = false;
+  let serverMediaConfigured = false;
   let serverApiChecked = false;
 
   function getCustomApiKey() {
@@ -447,10 +443,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.imageEndpoint) || '/api/image';
   }
 
-  function getVideoEndpoint() {
-    return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.videoEndpoint) || '/api/video';
-  }
-
   function hasActiveApi() {
     return serverApiConfigured || Boolean(getCustomApiKey());
   }
@@ -459,7 +451,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (!window.location || !window.location.protocol.startsWith('http')) {
       serverApiChecked = true;
       serverApiConfigured = false;
-      serverAgnesConfigured = false;
+      serverMediaConfigured = false;
       applyModelUI();
       return;
     }
@@ -468,14 +460,14 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       if (res.ok) {
         const data = await res.json();
         serverApiConfigured = Boolean(data && data.configured);
-        serverAgnesConfigured = Boolean(data && data.agnesConfigured);
+        serverMediaConfigured = Boolean(data && (data.mediaConfigured || data.agnesConfigured));
       } else {
         serverApiConfigured = false;
-        serverAgnesConfigured = false;
+        serverMediaConfigured = false;
       }
     } catch {
       serverApiConfigured = false;
-      serverAgnesConfigured = false;
+      serverMediaConfigured = false;
     } finally {
       serverApiChecked = true;
       applyModelUI();
@@ -544,25 +536,19 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     };
   }
 
-  function detectMediaMode(promptText) {
-    if (state.activeTools.includes('video')) return 'video';
+  function detectMediaMode(promptText, attachments = []) {
     if (state.activeTools.includes('image')) return 'image';
 
     const p = (promptText || '').trim().toLowerCase();
     if (!p) return null;
 
-    if (
-      /^(создай|сгенерируй|сделай|собери|generate|create|make)\s+(мне\s+)?(видео|ролик|клип|анимаци|video)/i.test(p) ||
-      /(^|[^а-яёa-z0-9])(сгенерируй|создай)\s+видео(?=$|[^а-яёa-z0-9])/i.test(p)
-    ) {
-      return 'video';
-    }
-
+    const hasImageAttachment = (attachments || []).some(a => a && a.isImage);
     if (
       /^(создай|сгенерируй|сделай|generate|create)\s+(мне\s+)?(изображени|картинк|фото|арт|рендер|иллюстраци|визуал|image|picture|photo)/i.test(p) ||
       /^(нарисуй|draw)\s+(?!схем|график|диаграмм|таблиц|блок-схем|architecture|diagram|chart)/i.test(p) ||
       /(^|[^а-яёa-z0-9])(сгенерируй|создай)\s+(изображени|картинк)/i.test(p) ||
-      /визуальный референс/i.test(p)
+      /визуальный референс/i.test(p) ||
+      (hasImageAttachment && /^(добавь|убери|замени|измени|переделай|отредактируй|поменяй|сделай\s+на\s+фото|дорисуй|перерисуй|edit|replace|remove|redraw)/i.test(p))
     ) {
       return 'image';
     }
@@ -571,7 +557,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Smart Ratio & Duration Resolution (Auto + Explicit User Request)
+     Smart Ratio Resolution (Auto + Explicit User Request)
      ======================================================================== */
   function mapRatioToSupported(ratio, supported) {
     if (!ratio) return null;
@@ -648,32 +634,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     return null;
   }
 
-  function parseVideoSecondsFromPrompt(promptText) {
-    const text = (promptText || '').toLowerCase();
-    const patterns = [
-      /(?:^|[^0-9])(\d{1,2})\s*(?:сек(?:унд[ауы]?|\.)?|с(?=$|[^а-яёa-z0-9])|sec(?:ond)?s?(?=$|[^а-яёa-z0-9])|s(?=$|[^а-яёa-z0-9]))/i,
-      /(?:длительност[ьи]|длиной|на)\s+(\d{1,2})\s*(?:сек|с(?=$|[^а-яёa-z0-9])|sec|s(?=$|[^а-яёa-z0-9]))/i
-    ];
-    for (const re of patterns) {
-      const m = text.match(re);
-      if (m) {
-        const val = Number.parseInt(m[1], 10);
-        if (Number.isFinite(val) && val >= 1 && val <= 60) {
-          return Math.min(Math.max(val, 4), 12);
-        }
-      }
-    }
-    return 5;
-  }
-
-  function resolveVideoSeconds(promptText, uiDuration) {
-    if (uiDuration && uiDuration !== 'auto') {
-      const val = Number.parseInt(uiDuration, 10);
-      if (Number.isFinite(val)) return Math.min(Math.max(val, 4), 12);
-    }
-    return parseVideoSecondsFromPrompt(promptText);
-  }
-
   /* ========================================================================
      Application State
      ======================================================================== */
@@ -691,24 +651,19 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     apiBaseUrl: '',
     apiKey: '',
     chats: createSeedChats(),
-    libraryImages: [...CURATED_IMAGES],
-    libraryVideos: []
+    libraryImages: [...CURATED_IMAGES]
   };
 
   let state = loadState();
   let pendingAttachments = [];
   let mediaRatio = 'auto';
-  let mediaDuration = 'auto';
-  let studioMode = 'image';
   let studioStyle = 'none';
   let studioRatio = 'auto';
-  let studioDuration = '5';
   let studioRefs = [];
 
   let isStreaming = false;
   let streamAbortController = null;
   let streamTimer = null;
-  let videoPollTimer = null;
   let currentArtifact = null;
   let currentArtifactTab = 'preview';
   let lightboxItem = null;
@@ -725,6 +680,19 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       if (!raw) return { ...defaultState };
       const parsed = JSON.parse(raw);
       const validModel = MODELS[parsed.model] ? parsed.model : 'radon';
+      const cleanChats = (Array.isArray(parsed.chats) && parsed.chats.length ? parsed.chats : createSeedChats()).map(chat => ({
+        ...chat,
+        messages: (chat.messages || []).map(msg => {
+          const m = { ...msg };
+          if (m.model && /agnes/i.test(m.model)) m.model = 'Aloren';
+          if (m.resolvedApiModel && /agnes/i.test(m.resolvedApiModel)) m.resolvedApiModel = '';
+          if (m.image && m.image.title && /agnes/i.test(m.image.title)) m.image = { ...m.image, title: 'Изображение' };
+          if (m.video && m.video.title && /agnes/i.test(m.video.title)) m.video = { ...m.video, title: 'Видео' };
+          return m;
+        })
+      }));
+      const cleanImages = (Array.isArray(parsed.libraryImages) && parsed.libraryImages.length ? parsed.libraryImages : [...CURATED_IMAGES])
+        .map(img => (img && img.title && /agnes/i.test(img.title) ? { ...img, title: 'Изображение' } : img));
       return {
         ...defaultState,
         ...parsed,
@@ -732,9 +700,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         tempMode: false,
         tempMessages: [],
         activeTools: [],
-        chats: Array.isArray(parsed.chats) && parsed.chats.length ? parsed.chats : createSeedChats(),
-        libraryImages: Array.isArray(parsed.libraryImages) && parsed.libraryImages.length ? parsed.libraryImages : [...CURATED_IMAGES],
-        libraryVideos: Array.isArray(parsed.libraryVideos) ? parsed.libraryVideos : []
+        chats: cleanChats,
+        libraryImages: cleanImages
       };
     } catch {
       return { ...defaultState };
@@ -748,15 +715,13 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         const clean = { ...msg };
         delete clean.streaming;
         delete clean.generatingImage;
-        delete clean.videoJob;
         if (Array.isArray(clean.attachments)) {
           clean.attachments = clean.attachments.map(att => {
             const keepDataUrl = att.url || (att.dataUrl && att.dataUrl.length < 48000 ? att.dataUrl : '');
             return {
               name: att.name,
-              kind: att.kind || (att.isImage ? 'image' : att.isAudio ? 'audio' : 'file'),
+              kind: att.kind || (att.isImage ? 'image' : 'file'),
               isImage: Boolean(att.isImage),
-              isAudio: Boolean(att.isAudio),
               url: att.url || '',
               dataUrl: keepDataUrl
             };
@@ -777,8 +742,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         apiBaseUrl: state.apiBaseUrl,
         apiKey: state.apiKey,
         chats: sanitizeChatsForStorage(state.chats),
-        libraryImages: state.libraryImages.slice(0, 60),
-        libraryVideos: state.libraryVideos.slice(0, 40)
+        libraryImages: state.libraryImages.slice(0, 60)
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist));
     } catch {
@@ -836,15 +800,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     mediaOptionsBar: document.getElementById('mediaOptionsBar'),
     mediaSpecBadge: document.getElementById('mediaSpecBadge'),
     mediaRatioSelect: document.getElementById('mediaRatioSelect'),
-    mediaDurationWrap: document.getElementById('mediaDurationWrap'),
-    mediaDurationSelect: document.getElementById('mediaDurationSelect'),
     mediaAddPhotoBtn: document.getElementById('mediaAddPhotoBtn'),
     mediaPhotoCount: document.getElementById('mediaPhotoCount'),
-    mediaAddAudioBtn: document.getElementById('mediaAddAudioBtn'),
-    mediaAudioCount: document.getElementById('mediaAudioCount'),
     mediaAddUrlBtn: document.getElementById('mediaAddUrlBtn'),
     mediaUrlRow: document.getElementById('mediaUrlRow'),
-    mediaUrlKindSelect: document.getElementById('mediaUrlKindSelect'),
     mediaUrlInput: document.getElementById('mediaUrlInput'),
     mediaUrlConfirmBtn: document.getElementById('mediaUrlConfirmBtn'),
     mediaUrlCancelBtn: document.getElementById('mediaUrlCancelBtn'),
@@ -852,7 +811,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     promptInput: document.getElementById('promptInput'),
     fileInput: document.getElementById('fileInput'),
     refImageInput: document.getElementById('refImageInput'),
-    refAudioInput: document.getElementById('refAudioInput'),
     attachFileBtn: document.getElementById('attachFileBtn'),
     toolsToggleBtn: document.getElementById('toolsToggleBtn'),
     toolsPopover: document.getElementById('toolsPopover'),
@@ -875,21 +833,16 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     assistantsSearchInput: document.getElementById('assistantsSearchInput'),
     assistantsGrid: document.getElementById('assistantsGrid'),
 
-    studioModeTabs: document.getElementById('studioModeTabs'),
     studioPromptLabel: document.getElementById('studioPromptLabel'),
     studioPromptInput: document.getElementById('studioPromptInput'),
     studioImageRefInput: document.getElementById('studioImageRefInput'),
-    studioAudioRefInput: document.getElementById('studioAudioRefInput'),
     studioAddImageRefBtn: document.getElementById('studioAddImageRefBtn'),
-    studioAddAudioRefBtn: document.getElementById('studioAddAudioRefBtn'),
     studioRefUrlInput: document.getElementById('studioRefUrlInput'),
     studioAddRefUrlBtn: document.getElementById('studioAddRefUrlBtn'),
     studioRefsChips: document.getElementById('studioRefsChips'),
     studioStyleGroup: document.getElementById('studioStyleGroup'),
     studioStylePills: document.getElementById('studioStylePills'),
     studioRatioPills: document.getElementById('studioRatioPills'),
-    studioDurationGroup: document.getElementById('studioDurationGroup'),
-    studioDurationPills: document.getElementById('studioDurationPills'),
     studioGenerateBtn: document.getElementById('studioGenerateBtn'),
     studioShowcase: document.getElementById('studioShowcase'),
 
@@ -904,7 +857,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     apiBaseUrlInput: document.getElementById('apiBaseUrlInput'),
     apiKeyInput: document.getElementById('apiKeyInput'),
     settingsApiStatus: document.getElementById('settingsApiStatus'),
-    settingsAgnesStatus: document.getElementById('settingsAgnesStatus'),
+    settingsMediaStatus: document.getElementById('settingsMediaStatus'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn'),
     clearAllChatsBtn: document.getElementById('clearAllChatsBtn'),
 
@@ -913,7 +866,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     lightboxTitle: document.getElementById('lightboxTitle'),
     lightboxPrompt: document.getElementById('lightboxPrompt'),
     lightboxDownload: document.getElementById('lightboxDownload'),
-    lightboxRefVideoBtn: document.getElementById('lightboxRefVideoBtn'),
+    lightboxRefImageBtn: document.getElementById('lightboxRefImageBtn'),
     lightboxReuseBtn: document.getElementById('lightboxReuseBtn'),
     toast: document.getElementById('toast')
   };
@@ -1169,87 +1122,28 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     });
   }
 
-  function readAudioFileAsAttachment(file) {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        resolve({
-          name: file.name,
-          kind: 'audio',
-          isImage: false,
-          isAudio: true,
-          dataUrl: String(reader.result || '')
-        });
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
   async function addFilesToList(files, targetList, opts = {}) {
-    const isVideoMode = Boolean(opts.isVideoMode);
     for (const file of files) {
       const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
-      const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(file.name);
-
       if (isImage) {
-        const currentImgs = targetList.filter(a => a.isImage).length;
-        if (isVideoMode && currentImgs >= MAX_VIDEO_REF_IMAGES) {
-          showToast(`Максимум ${MAX_VIDEO_REF_IMAGES} референс-изображений для видео`);
-          continue;
-        }
         const att = await readImageFileAsAttachment(file);
         targetList.push(att);
-      } else if (isAudio) {
-        const currentAudios = targetList.filter(a => a.isAudio).length;
-        if (currentAudios >= MAX_VIDEO_REF_AUDIOS) {
-          showToast(`Максимум ${MAX_VIDEO_REF_AUDIOS} референс-аудио для видео`);
-          continue;
-        }
-        if (file.size > 3.5 * 1024 * 1024) {
-          showToast('Крупный аудиофайл: лучше добавить публичный HTTPS URL через «+ URL»');
-        }
-        const att = await readAudioFileAsAttachment(file);
-        targetList.push(att);
       } else if (!opts.mediaOnly) {
-        targetList.push({ name: file.name, kind: 'file', isImage: false, isAudio: false });
+        targetList.push({ name: file.name, kind: 'file', isImage: false });
       }
     }
   }
 
-  function addUrlToRefList(rawUrl, preferredKind, targetList, isVideoMode) {
+  function addUrlToRefList(rawUrl, targetList) {
     const url = (rawUrl || '').trim();
     if (!/^https?:\/\//i.test(url)) {
       showToast('Введите корректный публичный HTTPS URL');
       return false;
     }
-    const guessedAudio = /\.(mp3|wav|m4a|ogg|aac|flac)(\?.*)?$/i.test(url);
-    const kind = preferredKind === 'audio' || (preferredKind !== 'image' && guessedAudio) ? 'audio' : 'image';
-
-    if (kind === 'image') {
-      if (isVideoMode && targetList.filter(a => a.isImage).length >= MAX_VIDEO_REF_IMAGES) {
-        showToast(`Максимум ${MAX_VIDEO_REF_IMAGES} референс-изображений для видео`);
-        return false;
-      }
-      targetList.push({
-        name: shortLabelFromUrl(url),
-        kind: 'image',
-        isImage: true,
-        isAudio: false,
-        url,
-        dataUrl: url
-      });
-      return true;
-    }
-
-    if (targetList.filter(a => a.isAudio).length >= MAX_VIDEO_REF_AUDIOS) {
-      showToast(`Максимум ${MAX_VIDEO_REF_AUDIOS} референс-аудио для видео`);
-      return false;
-    }
     targetList.push({
       name: shortLabelFromUrl(url),
-      kind: 'audio',
-      isImage: false,
-      isAudio: true,
+      kind: 'image',
+      isImage: true,
       url,
       dataUrl: url
     });
@@ -1292,21 +1186,20 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         ? 'NVIDIA NIM активен'
         : (serverApiChecked ? 'Чат: демо-режим' : 'Проверка...');
 
-    if (el.settingsAgnesStatus) {
-      el.settingsAgnesStatus.textContent = serverAgnesConfigured
-        ? 'Agnes 4K/720P активен'
-        : (serverApiChecked ? 'Agnes: нет ключа' : 'Agnes: ...');
+    if (el.settingsMediaStatus) {
+      el.settingsMediaStatus.textContent = serverMediaConfigured
+        ? 'Изображения 4K активны'
+        : (serverApiChecked ? 'Изображения: нет ключа' : 'Изображения: ...');
     }
 
     const dot = el.apiModeIndicator.querySelector('.status-dot');
     const txt = el.apiModeIndicator.querySelector('span:last-child');
     if (dot) dot.style.background = isLive ? '#16a34a' : '#d97706';
     if (txt) {
-      const agnesTag = serverAgnesConfigured ? ' + Agnes AI' : '';
       txt.innerHTML = hasCustom
-        ? `Локальный API${agnesTag} · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
+        ? `Локальный API · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
         : hasServer
-          ? `Aloren Cloud (NVIDIA NIM${agnesTag}) · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
+          ? `Aloren Cloud активен · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
           : `Демо-режим · добавьте ключи в Vercel · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`;
       const link = document.getElementById('openApiSettingsLink');
       if (link) link.addEventListener('click', () => { closeAllPopovers(); openModal('settingsModal'); });
@@ -1371,7 +1264,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       state.activeTools = [];
     }
     mediaRatio = 'auto';
-    mediaDuration = 'auto';
     el.mediaUrlRow.hidden = true;
     closeArtifactPanel();
     switchView('chat');
@@ -1474,27 +1366,11 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     el.messagesInner.insertAdjacentHTML('beforeend', renderMessageHtml(msg, idx, true));
   }
 
-  function renderVideoProgressHtml(job) {
-    if (!job) return '';
-    const statusLabels = {
-      creating: 'Создание задачи Agnes Video 2.5 Flash...',
-      queued: 'В очереди на рендер...',
-      in_progress: 'Генерация видео...',
-      processing: 'Генерация видео...',
-      completed: 'Видео готово'
-    };
-    const label = statusLabels[job.status] || `Статус: ${job.status || 'обработка'}...`;
-    const pct = Math.max(5, Math.min(100, Number(job.progress) || 0));
-    const meta = `${job.size || '720P'} · ${job.ratio || '16:9'} · ${job.seconds || '5'} с`;
+  function renderImageLoadingHtml() {
     return `
-      <div class="gen-video-progress">
-        <div class="gen-video-progress-head">
-          <span>${escapeHtml(label)}</span>
-          <span>${escapeHtml(meta)} · ${pct}%</span>
-        </div>
-        <div class="gen-video-progress-bar">
-          <div class="gen-video-progress-fill" style="width:${pct}%"></div>
-        </div>
+      <div class="gen-image-loading">
+        <img class="gen-image-loading-gif" src="assets/image_loading.gif" alt="Создание изображения" />
+        <div class="gen-image-loading-label">Создание изображения...</div>
       </div>
     `;
   }
@@ -1511,35 +1387,18 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         </div>`
       : '';
 
-    const shimmerHtml = msg.generatingImage
-      ? `<div class="gen-image-shimmer">Генерация изображения 4K (Agnes Image 2.5 Flash)...</div>`
-      : '';
-
-    const videoProgressHtml = msg.videoJob ? renderVideoProgressHtml(msg.videoJob) : '';
+    const shimmerHtml = msg.generatingImage ? renderImageLoadingHtml() : '';
 
     const imageHtml = msg.image
       ? `<div class="gen-image-card">
           <div class="gen-image-wrap" data-open-lightbox="${escapeHtml(msg.image.id)}">
-            <img src="${escapeHtml(msg.image.src)}" alt="${escapeHtml(msg.image.title)}" loading="lazy" />
+            <img src="${escapeHtml(msg.image.src)}" alt="${escapeHtml(msg.image.title || 'Изображение')}" loading="lazy" />
           </div>
           <div class="gen-image-footer">
-            <span>${escapeHtml(msg.image.title)} · ${escapeHtml(msg.image.size || '4K')} · ${escapeHtml(msg.image.ratio || 'Авто')}</span>
+            <span>${escapeHtml(msg.image.size || '4K')} · ${escapeHtml(msg.image.ratio || 'Авто')}</span>
             <div class="gen-image-actions">
               <button type="button" class="inline-link" data-use-as-img-ref="${escapeHtml(msg.image.id)}">Реф. фото</button>
-              <button type="button" class="inline-link" data-use-as-vid-ref="${escapeHtml(msg.image.id)}">В видео</button>
               <a class="inline-link" href="${escapeHtml(msg.image.src)}" target="_blank" rel="noopener" download="${escapeHtml(msg.image.id)}.png">Скачать</a>
-            </div>
-          </div>
-        </div>`
-      : '';
-
-    const videoHtml = msg.video
-      ? `<div class="gen-video-card">
-          <video class="gen-video-player" controls playsinline preload="metadata" src="${escapeHtml(msg.video.url)}"></video>
-          <div class="gen-image-footer">
-            <span>${escapeHtml(msg.video.title || 'Agnes Video 2.5 Flash')} · ${escapeHtml(msg.video.size || '720P')} · ${escapeHtml(msg.video.ratio || '16:9')} · ${escapeHtml(msg.video.seconds || '5')} с</span>
-            <div class="gen-image-actions">
-              <a class="inline-link" href="${escapeHtml(msg.video.url)}" target="_blank" rel="noopener" download="${escapeHtml(msg.video.id)}.mp4">Скачать MP4</a>
             </div>
           </div>
         </div>`
@@ -1560,7 +1419,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         </div>`
       : '';
 
-    const cursorHtml = msg.streaming && !msg.generatingImage && !msg.videoJob ? '<span class="typing-cursor"></span>' : '';
+    const cursorHtml = msg.streaming && !msg.generatingImage ? '<span class="typing-cursor"></span>' : '';
     const routeBadgeHtml = msg.routedForCode
       ? `<span class="route-badge" title="Автоматический переход на ${escapeHtml(msg.resolvedApiModel || 'minimaxai/minimax-m3.1-flash')}">Режим кода</span>`
       : '';
@@ -1569,7 +1428,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ${msg.model ? `<div class="assistant-meta-line"><span title="${escapeHtml(msg.resolvedApiModel || '')}">${escapeHtml(msg.model)}</span>${routeBadgeHtml}</div>` : ''}
       ${thinkingHtml}
       <div class="prose">${renderMarkdown(msg.content)}${cursorHtml}</div>
-      <div class="assistant-media-slot">${shimmerHtml}${videoProgressHtml}${imageHtml}${videoHtml}${artifactHtml}</div>
+      <div class="assistant-media-slot">${shimmerHtml}${imageHtml}${artifactHtml}</div>
       ${msg.streaming ? '' : `
         <div class="message-actions">
           <button class="msg-action-btn" data-action="copy" data-msg-idx="${idx}" title="Копировать ответ" aria-label="Копировать">
@@ -1613,10 +1472,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     return `
       <div class="message-row role-assistant${enterCls}" data-msg-id="${escapeHtml(msg.id)}">
         <div class="assistant-avatar" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
-            <path d="M12 2.75C12.48 7.85 16.15 11.52 21.25 12C16.15 12.48 12.48 16.15 12 21.25C11.52 16.15 7.85 12.48 2.75 12C7.85 11.52 11.52 7.85 12 2.75Z" fill="currentColor"/>
-            <circle cx="12" cy="12" r="2.1" class="brand-mark-core"/>
-          </svg>
+          <img class="assistant-avatar-img" src="assets/aloren-icon.png" alt="Aloren" width="18" height="18" />
         </div>
         <div class="assistant-body">
           ${renderAssistantInnerHtml(msg, idx, false)}
@@ -1665,17 +1521,15 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     // 2. Update prose block in-place
     const proseEl = body.querySelector('.prose');
     if (proseEl) {
-      const cursor = msg.streaming && !msg.generatingImage && !msg.videoJob ? '<span class="typing-cursor"></span>' : '';
+      const cursor = msg.streaming && !msg.generatingImage ? '<span class="typing-cursor"></span>' : '';
       proseEl.innerHTML = renderMarkdown(msg.content) + cursor;
     }
 
-    // 3. Update media slot if generating image/video progress changed
+    // 3. Update media slot if generating image changed
     const mediaSlot = body.querySelector('.assistant-media-slot');
     if (mediaSlot) {
-      if (msg.videoJob) {
-        mediaSlot.innerHTML = renderVideoProgressHtml(msg.videoJob);
-      } else if (msg.generatingImage && !mediaSlot.querySelector('.gen-image-shimmer')) {
-        mediaSlot.innerHTML = '<div class="gen-image-shimmer">Генерация изображения 4K (Agnes Image 2.5 Flash)...</div>';
+      if (msg.generatingImage && !mediaSlot.querySelector('.gen-image-loading')) {
+        mediaSlot.innerHTML = renderImageLoadingHtml();
       }
     }
 
@@ -1727,13 +1581,12 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Composer Meta & Media Controls Bar
+     Composer Meta & Image Controls Bar
      ======================================================================== */
   function syncMediaOptionsBar() {
     const isImage = state.activeTools.includes('image');
-    const isVideo = state.activeTools.includes('video');
 
-    if (!isImage && !isVideo) {
+    if (!isImage) {
       el.mediaOptionsBar.hidden = true;
       el.mediaUrlRow.hidden = true;
       el.promptInput.placeholder = 'Спросите что-нибудь...';
@@ -1741,45 +1594,25 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
 
     el.mediaOptionsBar.hidden = false;
-    const supportedRatios = isVideo ? VIDEO_RATIOS : IMAGE_RATIOS;
-    if (mediaRatio !== 'auto' && !supportedRatios.includes(mediaRatio)) {
+    if (mediaRatio !== 'auto' && !IMAGE_RATIOS.includes(mediaRatio)) {
       mediaRatio = 'auto';
     }
 
-    el.mediaSpecBadge.textContent = isVideo
-      ? 'Agnes Video 2.5 Flash · 720P'
-      : 'Agnes Image 2.5 Flash · 4K';
+    el.mediaSpecBadge.textContent = 'Изображение · 4K';
 
     el.mediaRatioSelect.innerHTML =
       `<option value="auto"${mediaRatio === 'auto' ? ' selected' : ''}>Авто</option>` +
-      supportedRatios
+      IMAGE_RATIOS
         .map(r => `<option value="${r}"${mediaRatio === r ? ' selected' : ''}>${r}</option>`)
         .join('');
 
-    el.mediaDurationWrap.hidden = !isVideo;
-    el.mediaAddAudioBtn.hidden = !isVideo;
-
     const imgCount = pendingAttachments.filter(a => a.isImage).length;
-    const audioCount = pendingAttachments.filter(a => a.isAudio).length;
-
-    el.mediaPhotoCount.textContent = isVideo ? `(${imgCount}/${MAX_VIDEO_REF_IMAGES})` : (imgCount ? `(${imgCount})` : '');
-    el.mediaAudioCount.textContent = `(${audioCount}/${MAX_VIDEO_REF_AUDIOS})`;
-
-    el.mediaUrlKindSelect.hidden = !isVideo;
-    if (!isVideo) {
-      el.mediaUrlKindSelect.value = 'image';
-      el.mediaUrlInput.placeholder = 'https://example.com/reference.png';
-      el.promptInput.placeholder = 'Опишите 4K-изображение (ратио можно указать прямо в тексте, напр. 16:9)...';
-    } else {
-      el.mediaUrlInput.placeholder = el.mediaUrlKindSelect.value === 'audio'
-        ? 'https://example.com/audio.mp3'
-        : 'https://example.com/character.png';
-      el.promptInput.placeholder = 'Опишите 720P-видео (4–12 с, по умолч. 5 с; для референсов используйте <Picture 1>, <Audio 1>)...';
-    }
+    el.mediaPhotoCount.textContent = imgCount ? `(${imgCount})` : '';
+    el.mediaUrlInput.placeholder = 'https://example.com/reference.png';
+    el.promptInput.placeholder = 'Опишите 4K-изображение (ратио можно указать прямо в тексте, напр. 16:9)...';
   }
 
   function renderComposerMeta() {
-    const isVideo = state.activeTools.includes('video');
     const chips = [];
 
     state.activeTools.forEach(toolKey => {
@@ -1793,35 +1626,15 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       `);
     });
 
-    let imgOrdinal = 0;
-    let audioOrdinal = 0;
     pendingAttachments.forEach((att, idx) => {
-      let refTagBtn = '';
-      if (att.isImage) {
-        imgOrdinal += 1;
-        if (isVideo) {
-          const tag = `<Picture ${imgOrdinal}>`;
-          refTagBtn = `<button type="button" class="ref-tag-btn" data-insert-ref="${escapeHtml(tag)}" title="Вставить ${escapeHtml(tag)} в промпт">${escapeHtml(tag)}</button>`;
-        }
-      } else if (att.isAudio) {
-        audioOrdinal += 1;
-        if (isVideo) {
-          const tag = `<Audio ${audioOrdinal}>`;
-          refTagBtn = `<button type="button" class="ref-tag-btn" data-insert-ref="${escapeHtml(tag)}" title="Вставить ${escapeHtml(tag)} в промпт">${escapeHtml(tag)}</button>`;
-        }
-      }
-
       const preview = att.isImage
         ? `<img src="${escapeHtml(att.dataUrl || att.url || '')}" alt="" />`
-        : att.isAudio
-          ? '<span>🎵</span>'
-          : '<span>📄</span>';
+        : '<span>📄</span>';
 
       chips.push(`
         <span class="meta-chip">
           ${preview}
           <span>${escapeHtml(att.name)}</span>
-          ${refTagBtn}
           <button type="button" data-remove-att="${idx}" aria-label="Удалить файл">×</button>
         </span>
       `);
@@ -1961,9 +1774,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Live Agnes Image 2.5 Flash Caller (Always 4K + Multimodal References)
+     Live 4K Image Generation Caller (Always 4K + Multimodal References)
      ======================================================================== */
-  async function callAgnesImageApi(promptText, attachments, ratio) {
+  async function callMediaImageApi(promptText, attachments, ratio) {
     streamAbortController = new AbortController();
     const refImages = (attachments || [])
       .filter(a => a.isImage && (a.url || a.dataUrl))
@@ -2030,138 +1843,16 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       }
 
       if (!finalResult || !finalResult.url) {
-        throw new Error('Не удалось получить результат от Agnes Image 2.5 Flash');
+        throw new Error('Не удалось получить изображение. Попробуйте повторить запрос.');
       }
       return finalResult;
     }
 
     const data = await res.json();
     if (!data || !data.url) {
-      throw new Error(data?.error || 'Не удалось получить изображение от Agnes Image 2.5 Flash');
+      throw new Error(data?.error || 'Не удалось получить изображение. Попробуйте повторить запрос.');
     }
     return data;
-  }
-
-  /* ========================================================================
-     Live Agnes Video 2.5 Flash Caller (Always 720P, 4–12s, Refs up to 5i/3a)
-     ======================================================================== */
-  function waitAbortable(ms, signal) {
-    return new Promise((resolve, reject) => {
-      if (signal && signal.aborted) {
-        reject(new DOMException('Aborted', 'AbortError'));
-        return;
-      }
-      const onAbort = () => {
-        clearTimeout(videoPollTimer);
-        videoPollTimer = null;
-        reject(new DOMException('Aborted', 'AbortError'));
-      };
-      if (signal) signal.addEventListener('abort', onAbort, { once: true });
-      videoPollTimer = setTimeout(() => {
-        videoPollTimer = null;
-        if (signal) signal.removeEventListener('abort', onAbort);
-        resolve();
-      }, ms);
-    });
-  }
-
-  async function callAgnesVideoApi(promptText, attachments, ratio, seconds, onProgress) {
-    streamAbortController = new AbortController();
-    const signal = streamAbortController.signal;
-
-    const refImages = (attachments || [])
-      .filter(a => a.isImage && (a.url || a.dataUrl))
-      .map(a => a.url || a.dataUrl)
-      .slice(0, MAX_VIDEO_REF_IMAGES);
-
-    const refAudios = (attachments || [])
-      .filter(a => a.isAudio && (a.url || a.dataUrl))
-      .map(a => a.url || a.dataUrl)
-      .slice(0, MAX_VIDEO_REF_AUDIOS);
-
-    const createPayload = {
-      prompt: promptText,
-      seconds: String(seconds),
-      images: refImages,
-      audios: refAudios
-    };
-    if (ratio) createPayload.aspect_ratio = ratio;
-
-    onProgress({ status: 'creating', progress: 5, seconds: String(seconds), size: '720P', ratio: ratio || '16:9' });
-
-    const createRes = await fetch(getVideoEndpoint(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(createPayload),
-      signal
-    });
-
-    const createJson = await createRes.json().catch(() => null);
-    if (!createRes.ok || !createJson?.video_id) {
-      const msg = createJson?.error
-        ? createJson.error + (createJson.details ? ` — ${createJson.details}` : '')
-        : `HTTP ${createRes.status}`;
-      throw new Error(msg);
-    }
-
-    const videoId = createJson.video_id;
-    const resolvedRatio = createJson.aspect_ratio || ratio || '16:9';
-    const resolvedSeconds = createJson.seconds || String(seconds);
-    onProgress({
-      status: createJson.status || 'queued',
-      progress: createJson.progress || 8,
-      seconds: resolvedSeconds,
-      size: '720P',
-      ratio: resolvedRatio
-    });
-
-    const maxPolls = 180; // up to ~6 minutes
-    for (let attempt = 0; attempt < maxPolls; attempt++) {
-      await waitAbortable(2000, signal);
-
-      const pollUrl = `${getVideoEndpoint()}?video_id=${encodeURIComponent(videoId)}`;
-      const pollRes = await fetch(pollUrl, { method: 'GET', cache: 'no-store', signal });
-      const pollJson = await pollRes.json().catch(() => null);
-
-      if (!pollRes.ok) {
-        const msg = pollJson?.error
-          ? pollJson.error + (pollJson.details ? ` — ${pollJson.details}` : '')
-          : `Ошибка проверки статуса (HTTP ${pollRes.status})`;
-        throw new Error(msg);
-      }
-
-      const st = String(pollJson?.status || 'in_progress').toLowerCase();
-      const prog = typeof pollJson?.progress === 'number' ? pollJson.progress : Math.min(92, 10 + attempt * 2);
-
-      onProgress({
-        status: st,
-        progress: prog,
-        seconds: pollJson?.seconds || resolvedSeconds,
-        size: pollJson?.size || '720P',
-        ratio: resolvedRatio
-      });
-
-      if (st === 'completed') {
-        if (!pollJson.url) {
-          throw new Error('Генерация завершилась, но Agnes API не вернул ссылку на видео');
-        }
-        return {
-          video_id: videoId,
-          url: pollJson.url,
-          seconds: pollJson.seconds || resolvedSeconds,
-          size: pollJson.size || '720P',
-          ratio: resolvedRatio,
-          mode: createJson.mode || (refImages.length || refAudios.length ? 'reference' : 'text')
-        };
-      }
-
-      if (st === 'failed' || st === 'error' || st === 'cancelled') {
-        const errDetail = pollJson?.error?.message || (typeof pollJson?.error === 'string' ? pollJson.error : '');
-        throw new Error(errDetail || 'Agnes Video 2.5 Flash не смог сгенерировать видео');
-      }
-    }
-
-    throw new Error('Превышено время ожидания генерации видео (6 минут)');
   }
 
   /* ========================================================================
@@ -2254,7 +1945,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         thinkingTime: '1.2 с',
         content: `${attachNote}Вот 4 направления развития для **Aloren**:
 
-1. **Умная маршрутизация моделей** — пользователь общается в одном окне, а Aloren сам подбирает движок под текст, код, 4K-изображения или 720P-видео.
+1. **Умная маршрутизация моделей** — пользователь общается в одном окне, а Aloren сам подбирает движок под текст, код или 4K-изображения.
 2. **Рабочие пространства проектов** — отдельные папки с собственной памятью, файлами и стилем ответов.
 3. **Живые Артефакты** — мгновенный предпросмотр HTML, графиков и документов рядом с чатом.
 4. **Прозрачное рассуждение** — аккуратный сворачиваемый блок хода мысли модели.`
@@ -2268,10 +1959,10 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         content: `${attachNote}Пошаговый план запуска **Aloren**:
 
 ### Этап 1 · Проверка ключей в Vercel
-- Добавить \`NVIDIA_API_KEY\` и \`AGNES_API_KEY\` в **Project Settings → Environment Variables** и сделать **Redeploy**.
+- Добавить серверные ключи в **Project Settings → Environment Variables** и сделать **Redeploy**.
 
 ### Этап 2 · Проверка моделей и медиа
-- Проверить чат (\`Radon\`, авто-код \`minimax-m3.1-flash\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`), 4K-изображения (\`Agnes Image 2.5 Flash\`) и 720P-видео (\`Agnes Video 2.5 Flash\`).`
+- Проверить чат (\`Radon\`, авто-код \`minimax-m3.1-flash\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`) и генерацию 4K-изображений.`
       };
     }
 
@@ -2282,7 +1973,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         content: `${attachNote}Минималистичный вариант анонса:
 
 > **Aloren — нейросеть для ясной работы.**
-> Пишите код, анализируйте документы, генерируйте 4K-изображения и 720P-видео в спокойном и быстром интерфейсе.`
+> Пишите код, анализируйте документы и генерируйте 4K-изображения в спокойном и быстром интерфейсе.`
       };
     }
 
@@ -2307,10 +1998,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       clearTimeout(streamTimer);
       streamTimer = null;
     }
-    if (videoPollTimer) {
-      clearTimeout(videoPollTimer);
-      videoPollTimer = null;
-    }
     if (streamRafId !== null) {
       cancelAnimationFrame(streamRafId);
       streamRafId = null;
@@ -2324,7 +2011,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (last && last.role === 'assistant') {
         last.streaming = false;
         last.generatingImage = false;
-        last.videoJob = null;
         finalizeAssistantMessage(last);
       }
       saveState();
@@ -2343,8 +2029,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
 
     const attachmentsCopy = [...pendingAttachments];
     const requestedMediaRatio = overrideOptions?.ratio ?? mediaRatio;
-    const requestedMediaDuration = overrideOptions?.duration ?? mediaDuration;
-    const mediaMode = overrideOptions?.mediaMode || detectMediaMode(text);
+    const mediaMode = overrideOptions?.mediaMode || detectMediaMode(text, attachmentsCopy);
 
     pendingAttachments = [];
     el.promptInput.value = '';
@@ -2376,7 +2061,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     const userMsg = {
       id: 'u-' + Date.now(),
       role: 'user',
-      content: text || (mediaMode === 'video' ? 'Сгенерируй видео по прикреплённым референсам' : mediaMode === 'image' ? 'Создай 4K-изображение по референсу' : 'Посмотри прикреплённые файлы'),
+      content: text || (mediaMode === 'image' ? 'Создай 4K-изображение по референсу' : 'Посмотри прикреплённые файлы'),
       attachments: attachmentsCopy
     };
     targetMessages.push(userMsg);
@@ -2385,17 +2070,10 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     const assistantMsg = {
       id: 'a-' + (Date.now() + 1),
       role: 'assistant',
-      model: mediaMode === 'image'
-        ? 'Agnes Image 2.5 Flash'
-        : mediaMode === 'video'
-          ? 'Agnes Video 2.5 Flash'
-          : resolved.displayName,
+      model: mediaMode ? 'Aloren' : resolved.displayName,
+      mediaKind: mediaMode || null,
       routedForCode: mediaMode ? false : resolved.routedForCode,
-      resolvedApiModel: mediaMode === 'image'
-        ? 'agnes-image-2.5-flash'
-        : mediaMode === 'video'
-          ? 'agnes-video-2.5-flash'
-          : resolved.apiModel,
+      resolvedApiModel: mediaMode ? '' : resolved.apiModel,
       content: '',
       streaming: true
     };
@@ -2413,7 +2091,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     updateSendButtonState();
 
     // ----------------------------------------------------------------------
-    // BRANCH 1: Agnes Image 2.5 Flash (Always 4K + Multimodal References)
+    // BRANCH 1: 4K Image Generation (Always 4K + Multimodal References)
     // ----------------------------------------------------------------------
     if (mediaMode === 'image') {
       const effectiveRatio = resolveMediaRatio(text, attachmentsCopy, requestedMediaRatio, IMAGE_RATIOS);
@@ -2421,14 +2099,14 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       assistantMsg.generatingImage = true;
       scheduleStreamRender(assistantMsg);
 
-      if (serverAgnesConfigured) {
+      if (serverMediaConfigured) {
         try {
-          const result = await callAgnesImageApi(text || 'Высокодетализированная сцена', attachmentsCopy, effectiveRatio);
+          const result = await callMediaImageApi(text || 'Высокодетализированная сцена', attachmentsCopy, effectiveRatio);
           const ratioLabel = result.ratio && result.ratio !== 'auto' ? result.ratio : (effectiveRatio || 'Авто');
           const imgObj = {
-            id: 'agnes-img-' + Date.now(),
+            id: 'img-' + Date.now(),
             src: result.url,
-            title: 'Agnes Image 2.5 Flash',
+            title: 'Изображение',
             ratio: ratioLabel,
             size: '4K',
             prompt: text
@@ -2441,7 +2119,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         } catch (err) {
           assistantMsg.generatingImage = false;
           if (err.name !== 'AbortError') {
-            assistantMsg.content = `> **Ошибка Agnes Image 2.5 Flash**: ${err.message}`;
+            assistantMsg.content = `> **Не удалось создать изображение**: ${err.message}`;
           }
         } finally {
           isStreaming = false;
@@ -2456,7 +2134,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         return;
       }
 
-      // Demo fallback when AGNES_API_KEY is not set yet
+      // Demo fallback when server media key is not set yet
       streamTimer = setTimeout(() => {
         if (!isStreaming) return;
         const chosen = pickCuratedImage(text);
@@ -2469,7 +2147,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         };
         assistantMsg.generatingImage = false;
         assistantMsg.image = demoImg;
-        assistantMsg.content = `Сейчас активен **демо-режим** Agnes Image 2.5 Flash (**4K**, ратио: **${effectiveRatio || 'Авто'}**${refCount ? `, референсов: ${refCount}` : ''}).\n\nДобавьте переменную \`AGNES_API_KEY\` в Vercel (**Settings → Environment Variables**) и сделайте **Redeploy**, чтобы запускать живую 4K-генерацию.`;
+        assistantMsg.content = `Сейчас активен **демо-режим** генерации изображений (**4K**, ратио: **${effectiveRatio || 'Авто'}**${refCount ? `, референсов: ${refCount}` : ''}).\n\nНастройте серверный ключ в Vercel и выполните **Redeploy**, чтобы включить живую генерацию.`;
         if (!state.libraryImages.some(img => img.prompt === text)) {
           state.libraryImages.unshift(demoImg);
         }
@@ -2486,81 +2164,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     }
 
     // ----------------------------------------------------------------------
-    // BRANCH 2: Agnes Video 2.5 Flash (Always 720P, 4–12s default 5s, Refs)
-    // ----------------------------------------------------------------------
-    if (mediaMode === 'video') {
-      const effectiveRatio = resolveMediaRatio(text, attachmentsCopy, requestedMediaRatio, VIDEO_RATIOS);
-      const effectiveSeconds = resolveVideoSeconds(text, requestedMediaDuration);
-      const refImgs = attachmentsCopy.filter(a => a.isImage).length;
-      const refAuds = attachmentsCopy.filter(a => a.isAudio).length;
-
-      if (serverAgnesConfigured) {
-        try {
-          const result = await callAgnesVideoApi(
-            text || 'Плавная кинематографичная сцена',
-            attachmentsCopy,
-            effectiveRatio,
-            effectiveSeconds,
-            (job) => {
-              assistantMsg.videoJob = job;
-              scheduleStreamRender(assistantMsg);
-            }
-          );
-
-          const videoObj = {
-            id: 'agnes-vid-' + Date.now(),
-            url: result.url,
-            title: 'Agnes Video 2.5 Flash',
-            prompt: text,
-            size: result.size || '720P',
-            ratio: result.ratio || effectiveRatio || '16:9',
-            seconds: result.seconds || String(effectiveSeconds),
-            mode: result.mode
-          };
-          assistantMsg.videoJob = null;
-          assistantMsg.video = videoObj;
-
-          const refSummary = (refImgs || refAuds)
-            ? ` · референсы: ${[refImgs ? `${refImgs} фото` : '', refAuds ? `${refAuds} аудио` : ''].filter(Boolean).join(', ')}`
-            : '';
-          assistantMsg.content = `Готово видео **${videoObj.size}** (${videoObj.ratio}, **${videoObj.seconds} с**${refSummary}).`;
-
-          state.libraryVideos.unshift(videoObj);
-        } catch (err) {
-          assistantMsg.videoJob = null;
-          if (err.name !== 'AbortError') {
-            assistantMsg.content = `> **Ошибка Agnes Video 2.5 Flash**: ${err.message}`;
-          }
-        } finally {
-          isStreaming = false;
-          assistantMsg.streaming = false;
-          state.activeTools = state.activeTools.filter(t => t !== 'video');
-          mediaRatio = 'auto';
-          mediaDuration = 'auto';
-          renderComposerMeta();
-          saveState();
-          finalizeAssistantMessage(assistantMsg);
-          updateSendButtonState();
-        }
-        return;
-      }
-
-      // Informative fallback when AGNES_API_KEY is not yet configured in Vercel
-      assistantMsg.content = `Для генерации видео через **Agnes Video 2.5 Flash** (**720P**, **${effectiveSeconds} с**, ратио: **${effectiveRatio || 'Авто (16:9)'}**${refImgs || refAuds ? `, референсов: ${refImgs} фото, ${refAuds} аудио` : ''}) добавьте переменную \`AGNES_API_KEY\` в Vercel (**Settings → Environment Variables**) и выполните **Redeploy**.`;
-      isStreaming = false;
-      assistantMsg.streaming = false;
-      state.activeTools = state.activeTools.filter(t => t !== 'video');
-      mediaRatio = 'auto';
-      mediaDuration = 'auto';
-      renderComposerMeta();
-      saveState();
-      finalizeAssistantMessage(assistantMsg);
-      updateSendButtonState();
-      return;
-    }
-
-    // ----------------------------------------------------------------------
-    // BRANCH 3: Live NVIDIA NIM Chat Streaming (Zero-Jitter Incremental DOM)
+    // BRANCH 2: Live NVIDIA NIM Chat Streaming (Zero-Jitter Incremental DOM)
     // ----------------------------------------------------------------------
     const hasApi = hasActiveApi();
     if (hasApi) {
@@ -2690,23 +2294,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       });
     }
 
-    if (filter === 'all' || filter === 'video') {
-      state.libraryVideos.forEach(vid => {
-        items.push(`
-          <article class="library-card">
-            <div class="library-thumb">
-              <video controls playsinline preload="metadata" src="${escapeHtml(vid.url)}"></video>
-              <span class="library-badge-overlay">${escapeHtml(vid.size || '720P')} · ${escapeHtml(vid.seconds || '5')} с</span>
-            </div>
-            <div class="library-card-info">
-              <div class="library-card-title">${escapeHtml(vid.title || 'Agnes Video 2.5 Flash')}</div>
-              <div class="library-card-meta">${escapeHtml(vid.prompt || '')}</div>
-            </div>
-          </article>
-        `);
-      });
-    }
-
     if (filter === 'all' || filter === 'artifact') {
       Object.values(ARTIFACT_TEMPLATES).forEach(art => {
         items.push(`
@@ -2758,49 +2345,12 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
   }
 
   function syncStudioUI() {
-    const isVideo = studioMode === 'video';
-    el.studioModeTabs.querySelectorAll('.seg-tab').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.studioMode === studioMode);
-    });
-
-    el.studioPromptLabel.textContent = isVideo
-      ? 'Опишите сцену (Agnes Video 2.5 Flash · всегда 720P, до 5 фото и 3 аудио)'
-      : 'Опишите сцену (Agnes Image 2.5 Flash · всегда 4K, поддержка референс-фото)';
-
-    el.studioPromptInput.placeholder = isVideo
-      ? 'Например: серебристый спорткар медленно едет по мокрой улице неонового города, плавное движение камеры, можно ссылаться на <Picture 1> и <Audio 1>...'
-      : 'Например: минималистичный бетонный интерьер на рассвете, мягкие геометрические тени, тёплая терракотовая стена, 35мм...';
-
-    el.studioAddAudioRefBtn.hidden = !isVideo;
-    el.studioDurationGroup.hidden = !isVideo;
-    el.studioStyleGroup.hidden = isVideo;
-
-    el.studioRatioPills.querySelectorAll('.studio-img-only').forEach(p => {
-      p.hidden = isVideo;
-    });
-    if (isVideo && studioRatio !== 'auto' && !VIDEO_RATIOS.includes(studioRatio)) {
-      studioRatio = 'auto';
-      el.studioRatioPills.querySelectorAll('.studio-pill').forEach(p => {
-        p.classList.toggle('is-active', p.dataset.ratio === 'auto');
-      });
-    }
-
-    if (!isVideo) {
-      studioRefs = studioRefs.filter(r => r.isImage);
-    }
-
     renderStudioRefsChips();
   }
 
   function renderStudioRefsChips() {
-    const isVideo = studioMode === 'video';
     const imgCount = studioRefs.filter(r => r.isImage).length;
-    const audioCount = studioRefs.filter(r => r.isAudio).length;
-
-    el.studioAddImageRefBtn.textContent = isVideo
-      ? `+ Референс фото (${imgCount}/${MAX_VIDEO_REF_IMAGES})`
-      : `+ Референс фото${imgCount ? ` (${imgCount})` : ''}`;
-    el.studioAddAudioRefBtn.textContent = `+ Референс аудио (${audioCount}/${MAX_VIDEO_REF_AUDIOS})`;
+    el.studioAddImageRefBtn.textContent = `+ Референс фото${imgCount ? ` (${imgCount})` : ''}`;
 
     if (!studioRefs.length) {
       el.studioRefsChips.innerHTML = '';
@@ -2808,26 +2358,13 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       return;
     }
 
-    let imgOrd = 0;
-    let audOrd = 0;
-    el.studioRefsChips.innerHTML = studioRefs.map((att, idx) => {
-      let tagHtml = '';
-      if (isVideo && att.isImage) {
-        imgOrd += 1;
-        tagHtml = `<span class="ref-tag-btn">&lt;Picture ${imgOrd}&gt;</span>`;
-      } else if (isVideo && att.isAudio) {
-        audOrd += 1;
-        tagHtml = `<span class="ref-tag-btn">&lt;Audio ${audOrd}&gt;</span>`;
-      }
-      return `
-        <span class="meta-chip">
-          ${att.isImage ? `<img src="${escapeHtml(att.dataUrl || att.url || '')}" alt="" />` : '<span>🎵</span>'}
-          <span>${escapeHtml(att.name)}</span>
-          ${tagHtml}
-          <button type="button" data-remove-studio-ref="${idx}" aria-label="Удалить референс">×</button>
-        </span>
-      `;
-    }).join('');
+    el.studioRefsChips.innerHTML = studioRefs.map((att, idx) => `
+      <span class="meta-chip">
+        <img src="${escapeHtml(att.dataUrl || att.url || '')}" alt="" />
+        <span>${escapeHtml(att.name)}</span>
+        <button type="button" data-remove-studio-ref="${idx}" aria-label="Удалить референс">×</button>
+      </span>
+    `).join('');
     el.studioRefsChips.hidden = false;
   }
 
@@ -2845,7 +2382,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     `).join('');
   }
 
-  function attachLibraryImageAsReference(imageId, targetTool) {
+  function attachLibraryImageAsReference(imageId) {
     const img = state.libraryImages.find(i => i.id === imageId) || CURATED_IMAGES.find(i => i.id === imageId);
     if (!img) return;
 
@@ -2854,19 +2391,15 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       : (window.location && /^https?:$/i.test(window.location.protocol) && !/^data:/i.test(img.src)
         ? new URL(img.src, window.location.href).href
         : '');
-    if (targetTool === 'video' && pendingAttachments.filter(a => a.isImage).length >= MAX_VIDEO_REF_IMAGES) {
-      showToast(`Максимум ${MAX_VIDEO_REF_IMAGES} референс-изображений для видео`);
-      return;
-    }
 
-    state.activeTools = state.activeTools.filter(t => t !== 'image' && t !== 'video');
-    state.activeTools.push(targetTool);
+    if (!state.activeTools.includes('image')) {
+      state.activeTools.push('image');
+    }
 
     pendingAttachments.push({
       name: img.title || 'reference.png',
       kind: 'image',
       isImage: true,
-      isAudio: false,
       url: resolvedUrl,
       dataUrl: img.src
     });
@@ -2874,7 +2407,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     switchView('chat');
     renderComposerMeta();
     el.promptInput.focus();
-    showToast(targetTool === 'video' ? 'Изображение добавлено как референс для видео' : 'Изображение добавлено как референс');
+    showToast('Изображение добавлено как референс');
   }
 
   /* ========================================================================
@@ -2919,8 +2452,9 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     if (!img) return;
     lightboxItem = img;
     el.lightboxImg.src = img.src;
-    el.lightboxImg.alt = img.title;
-    el.lightboxTitle.textContent = `${img.title} · ${img.size || '4K'} · ${img.ratio || 'Авто'}`;
+    el.lightboxImg.alt = img.title || 'Изображение';
+    const cleanTitle = img.title && !/agnes/i.test(img.title) ? img.title : 'Изображение';
+    el.lightboxTitle.textContent = `${cleanTitle} · ${img.size || '4K'} · ${img.ratio || 'Авто'}`;
     el.lightboxPrompt.textContent = img.prompt;
     el.lightboxDownload.href = img.src;
     el.lightboxDownload.setAttribute('download', `${img.id}.png`);
@@ -3076,9 +2610,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (state.activeTools.includes(tool)) {
         state.activeTools = state.activeTools.filter(t => t !== tool);
       } else {
-        // Keep image and video mutually exclusive
-        if (tool === 'image') state.activeTools = state.activeTools.filter(t => t !== 'video');
-        if (tool === 'video') state.activeTools = state.activeTools.filter(t => t !== 'image');
         state.activeTools.push(tool);
       }
       renderComposerMeta();
@@ -3091,12 +2622,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       mediaRatio = el.mediaRatioSelect.value || 'auto';
     });
 
-    el.mediaDurationSelect.addEventListener('change', () => {
-      mediaDuration = el.mediaDurationSelect.value || 'auto';
-    });
-
     el.mediaAddPhotoBtn.addEventListener('click', () => el.refImageInput.click());
-    el.mediaAddAudioBtn.addEventListener('click', () => el.refAudioInput.click());
 
     el.mediaAddUrlBtn.addEventListener('click', () => {
       el.mediaUrlRow.hidden = !el.mediaUrlRow.hidden;
@@ -3105,16 +2631,8 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       }
     });
 
-    el.mediaUrlKindSelect.addEventListener('change', () => {
-      el.mediaUrlInput.placeholder = el.mediaUrlKindSelect.value === 'audio'
-        ? 'https://example.com/audio.mp3'
-        : 'https://example.com/character.png';
-    });
-
     const confirmMediaUrl = () => {
-      const isVideo = state.activeTools.includes('video');
-      const kind = isVideo ? el.mediaUrlKindSelect.value : 'image';
-      if (addUrlToRefList(el.mediaUrlInput.value, kind, pendingAttachments, isVideo)) {
+      if (addUrlToRefList(el.mediaUrlInput.value, pendingAttachments)) {
         el.mediaUrlInput.value = '';
         el.mediaUrlRow.hidden = true;
         renderComposerMeta();
@@ -3132,11 +2650,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     });
 
     el.composerMeta.addEventListener('click', (e) => {
-      const insertBtn = e.target.closest('[data-insert-ref]');
-      if (insertBtn) {
-        insertTextIntoPrompt(insertBtn.dataset.insertRef);
-        return;
-      }
       const rmTool = e.target.closest('[data-remove-tool]');
       if (rmTool) {
         state.activeTools = state.activeTools.filter(t => t !== rmTool.dataset.removeTool);
@@ -3153,23 +2666,16 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     el.attachFileBtn.addEventListener('click', () => el.fileInput.click());
     el.fileInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
-      await addFilesToList(files, pendingAttachments, { isVideoMode: state.activeTools.includes('video') });
+      await addFilesToList(files, pendingAttachments);
       renderComposerMeta();
       el.fileInput.value = '';
     });
 
     el.refImageInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
-      await addFilesToList(files, pendingAttachments, { isVideoMode: state.activeTools.includes('video'), mediaOnly: true });
+      await addFilesToList(files, pendingAttachments, { mediaOnly: true });
       renderComposerMeta();
       el.refImageInput.value = '';
-    });
-
-    el.refAudioInput.addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      await addFilesToList(files, pendingAttachments, { isVideoMode: true, mediaOnly: true });
-      renderComposerMeta();
-      el.refAudioInput.value = '';
     });
 
     let recognition = null;
@@ -3221,7 +2727,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
 
     const chipPrompts = {
       image: { prompt: 'Минималистичная архитектура в мягком утреннем свете с контрастными тенями, фотореализм 35мм', tool: 'image' },
-      video: { prompt: 'Плавный пролёт камеры над минималистичным горным озером на рассвете, лёгкий туман над водой, мягкий золотой свет', tool: 'video' },
       data: { prompt: 'Проанализируй квартальные метрики продукта и построй наглядный график роста' },
       ideate: { prompt: 'Придумай 4 сильные продуктовые концепции для запуска нейросети Aloren' },
       code: { prompt: 'Напиши чистый JavaScript-клиент для потокового чтения ответов ИИ через SSE' },
@@ -3243,8 +2748,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (!pill) return;
       const cfg = chipPrompts[pill.dataset.chip];
       if (!cfg) return;
-      if (cfg.tool) {
-        state.activeTools = state.activeTools.filter(t => t !== 'image' && t !== 'video');
+      if (cfg.tool && !state.activeTools.includes(cfg.tool)) {
         state.activeTools.push(cfg.tool);
         renderComposerMeta();
       }
@@ -3264,12 +2768,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       }
       const imgRefBtn = e.target.closest('[data-use-as-img-ref]');
       if (imgRefBtn) {
-        attachLibraryImageAsReference(imgRefBtn.dataset.useAsImgRef, 'image');
-        return;
-      }
-      const vidRefBtn = e.target.closest('[data-use-as-vid-ref]');
-      if (vidRefBtn) {
-        attachLibraryImageAsReference(vidRefBtn.dataset.useAsVidRef, 'video');
+        attachLibraryImageAsReference(imgRefBtn.dataset.useAsImgRef);
         return;
       }
       const lb = e.target.closest('[data-open-lightbox]');
@@ -3300,11 +2799,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
         } else if (action === 'regen') {
           const prevUser = msgs[idx - 1];
           if (prevUser && prevUser.role === 'user') {
-            const regenMediaMode = msg.resolvedApiModel === 'agnes-image-2.5-flash'
-              ? 'image'
-              : msg.resolvedApiModel === 'agnes-video-2.5-flash'
-                ? 'video'
-                : null;
+            const regenMediaMode = msg.mediaKind === 'image' || msg.image ? 'image' : null;
             if (Array.isArray(prevUser.attachments) && prevUser.attachments.length) {
               pendingAttachments = [...prevUser.attachments];
             }
@@ -3376,35 +2871,18 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       el.promptInput.focus();
     });
 
-    // Studio Mode & Controls
-    el.studioModeTabs.addEventListener('click', (e) => {
-      const tab = e.target.closest('.seg-tab');
-      if (!tab) return;
-      studioMode = tab.dataset.studioMode;
-      syncStudioUI();
-    });
-
+    // Studio Controls (4K Image Generation)
     el.studioAddImageRefBtn.addEventListener('click', () => el.studioImageRefInput.click());
-    el.studioAddAudioRefBtn.addEventListener('click', () => el.studioAudioRefInput.click());
 
     el.studioImageRefInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
-      await addFilesToList(files, studioRefs, { isVideoMode: studioMode === 'video', mediaOnly: true });
+      await addFilesToList(files, studioRefs, { mediaOnly: true });
       renderStudioRefsChips();
       el.studioImageRefInput.value = '';
     });
 
-    el.studioAudioRefInput.addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      await addFilesToList(files, studioRefs, { isVideoMode: true, mediaOnly: true });
-      renderStudioRefsChips();
-      el.studioAudioRefInput.value = '';
-    });
-
     el.studioAddRefUrlBtn.addEventListener('click', () => {
-      const isVideo = studioMode === 'video';
-      const preferred = isVideo ? 'auto' : 'image';
-      if (addUrlToRefList(el.studioRefUrlInput.value, preferred, studioRefs, isVideo)) {
+      if (addUrlToRefList(el.studioRefUrlInput.value, studioRefs)) {
         el.studioRefUrlInput.value = '';
         renderStudioRefsChips();
       }
@@ -3433,14 +2911,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       studioRatio = pill.dataset.ratio;
     });
 
-    el.studioDurationPills.addEventListener('click', (e) => {
-      const pill = e.target.closest('.studio-pill');
-      if (!pill) return;
-      el.studioDurationPills.querySelectorAll('.studio-pill').forEach(p => p.classList.remove('is-active'));
-      pill.classList.add('is-active');
-      studioDuration = pill.dataset.duration;
-    });
-
     el.studioGenerateBtn.addEventListener('click', () => {
       const styleNames = {
         none: '',
@@ -3453,17 +2923,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       const refsCopy = [...studioRefs];
       studioRefs = [];
       renderStudioRefsChips();
-
-      if (studioMode === 'video') {
-        const prompt = raw || 'Кинематографичная плавная сцена, естественный свет, высокая детализация';
-        pendingAttachments = refsCopy;
-        state.activeTools = ['video'];
-        mediaRatio = studioRatio;
-        mediaDuration = studioDuration;
-        startNewChat({ keepAttachments: true, keepTools: true });
-        sendMessage(prompt, { mediaMode: 'video', ratio: studioRatio, duration: studioDuration });
-        return;
-      }
 
       const styleSuffix = styleNames[studioStyle] ? `, стиль: ${styleNames[studioStyle]}` : '';
       const prompt = raw
@@ -3535,7 +2994,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     el.clearAllChatsBtn.addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
-      state = { ...defaultState, chats: createSeedChats(), libraryImages: [...CURATED_IMAGES], libraryVideos: [] };
+      state = { ...defaultState, chats: createSeedChats(), libraryImages: [...CURATED_IMAGES] };
       applyThemeAndFont();
       applyModelUI();
       startNewChat();
@@ -3553,12 +3012,12 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       sendMessage(p, { mediaMode: 'image', ratio: 'auto' });
     });
 
-    if (el.lightboxRefVideoBtn) {
-      el.lightboxRefVideoBtn.addEventListener('click', () => {
+    if (el.lightboxRefImageBtn) {
+      el.lightboxRefImageBtn.addEventListener('click', () => {
         if (!lightboxItem) return;
         const id = lightboxItem.id;
         closeModal('lightboxModal');
-        attachLibraryImageAsReference(id, 'video');
+        attachLibraryImageAsReference(id);
       });
     }
 
