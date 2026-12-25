@@ -42,7 +42,24 @@ function sanitizeImages(raw) {
     .slice(0, 8);
 }
 
-async function callAgnesImage(apiKey, upstreamPayload) {
+function formatFriendlyError(status, detail) {
+  const text = String(detail || '').toLowerCase();
+  if (status === 429 || text.includes('rate limit')) {
+    return 'Превышен лимит запросов генерации изображений. Попробуйте позже или проверьте лимит тарифа ключа.';
+  }
+  if (status === 503 || text.includes('queue')) {
+    return 'Сервер генерации изображений временно перегружен. Повторите попытку через минуту.';
+  }
+  if (status === 401 || status === 403) {
+    return 'Ошибка авторизации сервиса генерации изображений. Проверьте ключ API в настройках Vercel.';
+  }
+  if (status === 413 || text.includes('too large')) {
+    return 'Референс-изображение слишком большое. Попробуйте прикрепить файл меньшего размера.';
+  }
+  return `Ошибка генерации изображения (${status}). Попробуйте повторить запрос.`;
+}
+
+async function callUpstreamImage(apiKey, upstreamPayload) {
   const upstream = await fetch(UPSTREAM_URL, {
     method: 'POST',
     headers: {
@@ -61,12 +78,11 @@ async function callAgnesImage(apiKey, upstreamPayload) {
   }
 
   if (!upstream.ok) {
-    const detail = parsed?.error?.message || parsed?.detail || parsed?.error || text.slice(0, 300);
+    const detail = parsed?.error?.message || parsed?.detail || parsed?.message || parsed?.error || text.slice(0, 240);
     return {
       ok: false,
       status: upstream.status,
-      error: `Agnes Image API error (${upstream.status})`,
-      details: typeof detail === 'string' ? detail : JSON.stringify(detail).slice(0, 300)
+      error: formatFriendlyError(upstream.status, typeof detail === 'string' ? detail : JSON.stringify(detail))
     };
   }
 
@@ -76,8 +92,7 @@ async function callAgnesImage(apiKey, upstreamPayload) {
     return {
       ok: false,
       status: 502,
-      error: 'Agnes Image API не вернул изображение',
-      details: text.slice(0, 300)
+      error: 'Сервер не вернул изображение. Попробуйте повторить запрос.'
     };
   }
 
@@ -87,7 +102,6 @@ async function callAgnesImage(apiKey, upstreamPayload) {
     data: {
       url: imageUrl,
       revised_prompt: item?.revised_prompt || null,
-      model: MODEL_ID,
       size: FIXED_SIZE,
       ratio: upstreamPayload.ratio || 'auto',
       created: parsed?.created || Math.floor(Date.now() / 1000)
@@ -108,7 +122,7 @@ export default async function handler(req) {
   if (!apiKey) {
     return jsonResponse(
       {
-        error: 'AGNES_API_KEY не задан в Vercel Environment Variables. Добавьте ключ в Settings → Environment Variables и сделайте Redeploy.'
+        error: 'Генерация изображений не настроена на сервере. Добавьте ключ в Vercel Environment Variables и выполните Redeploy.'
       },
       503
     );
@@ -168,16 +182,16 @@ export default async function handler(req) {
         }, 4000);
 
         try {
-          const result = await callAgnesImage(apiKey, upstreamPayload);
+          const result = await callUpstreamImage(apiKey, upstreamPayload);
           clearInterval(keepalive);
           if (result.ok) {
             send({ type: 'result', ...result.data });
           } else {
-            send({ type: 'error', status: result.status, error: result.error, details: result.details });
+            send({ type: 'error', status: result.status, error: result.error });
           }
-        } catch (err) {
+        } catch {
           clearInterval(keepalive);
-          send({ type: 'error', status: 502, error: `Upstream connection failed: ${err.message}` });
+          send({ type: 'error', status: 502, error: 'Не удалось связаться с сервером генерации изображений.' });
         } finally {
           if (!closed) {
             closed = true;
@@ -202,12 +216,12 @@ export default async function handler(req) {
   }
 
   try {
-    const result = await callAgnesImage(apiKey, upstreamPayload);
+    const result = await callUpstreamImage(apiKey, upstreamPayload);
     if (!result.ok) {
-      return jsonResponse({ error: result.error, details: result.details }, result.status);
+      return jsonResponse({ error: result.error }, result.status);
     }
     return jsonResponse(result.data, 200);
-  } catch (err) {
-    return jsonResponse({ error: `Upstream connection failed: ${err.message}` }, 502);
+  } catch {
+    return jsonResponse({ error: 'Не удалось связаться с сервером генерации изображений.' }, 502);
   }
 }
