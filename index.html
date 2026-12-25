@@ -12,13 +12,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles/aloren.css" />
 
-  <!-- Конфигурация серверного API (/api/chat, /api/image, /api/status).
+  <!-- Конфигурация серверного API (/api/chat, /api/image, /api/search, /api/status).
        Секретные ключи хранятся только в переменных окружения Vercel. -->
   <script>
     window.ALOREN_CONFIG = {
       chatEndpoint: "/api/chat",
       statusEndpoint: "/api/status",
-      imageEndpoint: "/api/image"
+      imageEndpoint: "/api/image",
+      searchEndpoint: "/api/search"
     };
   </script>
 </head>
@@ -143,12 +144,12 @@
             </button>
 
             <div class="popover model-popover" id="modelPopover" role="listbox" aria-label="Выбор модели">
-              <div class="popover-header">Модели Aloren</div>
+              <div class="popover-header">Модели</div>
 
               <button class="model-option is-selected" data-model="radon" role="option" aria-selected="true">
                 <div class="model-option-main">
                   <div class="model-option-title">Aloren Radon <span class="badge-soft">Основная</span></div>
-                  <div class="model-option-desc">Универсальная модель · авто-маршрутизация для кода и проектов</div>
+                  <div class="model-option-desc">Универсальная модель для чата, кода и анализа фото</div>
                 </div>
                 <span class="check-icon" aria-hidden="true">✓</span>
               </button>
@@ -172,9 +173,30 @@
               <button class="model-option" data-model="lithium" role="option" aria-selected="false">
                 <div class="model-option-main">
                   <div class="model-option-title">Aloren Lithium</div>
-                  <div class="model-option-desc">Компактная модель с пошаговым рассуждением и низким откликом</div>
+                  <div class="model-option-desc">Компактная модель с пошаговым рассуждением и зрением</div>
                 </div>
                 <span class="check-icon" aria-hidden="true">✓</span>
+              </button>
+
+              <button class="model-option" data-model="gemini-flash-lite" role="option" aria-selected="false">
+                <div class="model-option-main">
+                  <div class="model-option-title">Gemini 3.5 Flash Lite <span class="badge-soft">Google</span></div>
+                  <div class="model-option-desc">Сверхбыстрая мультимодальная модель (авто-резерв 3.1 Lite)</div>
+                </div>
+                <span class="check-icon" aria-hidden="true">✓</span>
+              </button>
+
+              <button class="model-option" data-model="gemma-4-31b" role="option" aria-selected="false">
+                <div class="model-option-main">
+                  <div class="model-option-title">Gemma 4 31B <span class="badge-soft">Google</span></div>
+                  <div class="model-option-desc">Открытая модель 31B для текста, кода и изображений</div>
+                </div>
+                <span class="check-icon" aria-hidden="true">✓</span>
+              </button>
+
+              <button class="all-models-trigger" id="openAllModelsBtn" type="button">
+                <span>All Models</span>
+                <span class="all-models-trigger-meta">Все модели и Coming Soon →</span>
               </button>
 
               <div class="popover-footer" id="apiModeIndicator">
@@ -196,17 +218,6 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
               <circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 3.2"/>
               <path d="M9.2 12h5.6" stroke-width="1.5" opacity="0.7"/>
-            </svg>
-          </button>
-
-          <!-- Theme Toggle -->
-          <button class="icon-btn" id="themeToggleBtn" title="Сменить тему (светлая / тёмная)" aria-label="Сменить тему">
-            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-            </svg>
-            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
-              <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11Z"/>
             </svg>
           </button>
 
@@ -702,7 +713,9 @@
             <label class="setting-label" for="apiBaseUrlInput">Подключение API (Aloren Cloud)</label>
             <div class="status-badges-row">
               <span class="badge-soft" id="settingsApiStatus">Проверка...</span>
-              <span class="badge-soft" id="settingsMediaStatus">Медиа: ...</span>
+              <span class="badge-soft" id="settingsGoogleStatus">Google: ...</span>
+              <span class="badge-soft" id="settingsSearchStatus">Поиск: ...</span>
+              <span class="badge-soft" id="settingsMediaStatus">Изображения: ...</span>
             </div>
           </div>
           <p class="setting-hint">На сервере ключи берутся безопасно из переменных окружения Vercel. Поля ниже нужны только для локального переопределения чат-API.</p>
@@ -744,6 +757,27 @@
           <button id="lightboxReuseBtn" class="btn-primary" type="button">Повторить в чате</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: All Models -->
+  <div class="modal-overlay" id="allModelsModal" hidden role="dialog" aria-modal="true" aria-label="Все модели">
+    <div class="modal-card modal-all-models">
+      <div class="modal-head">
+        <div>
+          <h2>All Models</h2>
+          <p>Все доступные модели и модели, которые скоро появятся в Aloren.</p>
+        </div>
+        <button class="icon-btn" data-close-modal="allModelsModal" aria-label="Закрыть">×</button>
+      </div>
+      <div class="all-models-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="16" height="16">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input type="text" id="allModelsSearchInput" placeholder="Поиск модели..." autocomplete="off" />
+      </div>
+      <div class="all-models-body" id="allModelsList"></div>
     </div>
   </div>
 
