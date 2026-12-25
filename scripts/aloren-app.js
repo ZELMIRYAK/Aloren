@@ -12,33 +12,81 @@
     radon: {
       label: 'Aloren',
       version: 'Radon',
+      name: 'Aloren Radon',
+      provider: 'nvidia',
       apiModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-      codeApiModel: 'minimaxai/minimax-m3.1-flash',
+      desc: 'Универсальная модель для чата, кода и анализа фото',
+      badge: 'Основная',
       speed: 14,
       thinks: false
     },
     actinium: {
       label: 'Aloren',
       version: 'Actinium',
+      name: 'Aloren Actinium',
+      provider: 'nvidia',
       apiModel: 'thinkingmachines/inkling-2-small',
+      desc: 'Глубокий анализ, точное рассуждение и сложные задачи',
       speed: 16,
       thinks: true
     },
     nitrogen: {
       label: 'Aloren',
       version: 'Nitrogen',
+      name: 'Aloren Nitrogen',
+      provider: 'nvidia',
       apiModel: 'poolside/laguna-xs-2.1',
+      desc: 'Быстрые и естественные ответы для повседневного общения',
       speed: 9,
       thinks: false
     },
     lithium: {
       label: 'Aloren',
       version: 'Lithium',
+      name: 'Aloren Lithium',
+      provider: 'nvidia',
       apiModel: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+      desc: 'Компактная модель с пошаговым рассуждением и зрением',
       speed: 11,
       thinks: true
+    },
+    'gemini-flash-lite': {
+      label: 'Gemini',
+      version: '3.5 Flash Lite',
+      name: 'Gemini 3.5 Flash Lite',
+      provider: 'google',
+      apiModel: 'gemini-3.5-flash-lite',
+      desc: 'Сверхбыстрая мультимодальная модель Google (авто-резерв 3.1 Flash Lite)',
+      badge: 'Google',
+      speed: 8,
+      thinks: false
+    },
+    'gemma-4-31b': {
+      label: 'Gemma',
+      version: '4 31B',
+      name: 'Gemma 4 31B',
+      provider: 'google',
+      apiModel: 'gemma-4-31b-it',
+      desc: 'Открытая модель Google 31B для текста, кода и изображений',
+      badge: 'Google',
+      speed: 12,
+      thinks: false
     }
   };
+
+  const COMING_SOON_MODELS = [
+    { name: 'GPT-6.3 Astra', desc: 'Флагманская модель следующего поколения' },
+    { name: 'Claude Sonnet 5.6', desc: 'Сбалансированная модель для кода и анализа' },
+    { name: 'GPT-6.2 Astra', desc: 'Универсальная модель для сложных задач' },
+    { name: 'Claude Opus 5.6', desc: 'Максимальная глубина рассуждения и точность' },
+    { name: 'DeepSeek V4.1 Flash 1214', desc: 'Быстрая модель для рассуждений и разработки' },
+    { name: 'Claude Fable 5.2', desc: 'Творческая и редакционная модель' },
+    { name: 'Gemini 4 Neon', desc: 'Высокоскоростная флагманская модель Gemini 4' },
+    { name: 'Gemini 4 Argon', desc: 'Расширенная модель семейства Gemini 4' },
+    { name: 'Gemini 4 Carbon', desc: 'Максимальная производительность Gemini 4' },
+    { name: 'Kimi K3.1 Pro', desc: 'Модель для длинного контекста и агентных задач' },
+    { name: 'Claude Opus 5.5', desc: 'Глубокий анализ и сложные проекты' }
+  ];
 
   const IMAGE_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'];
 
@@ -285,12 +333,12 @@
     <h3>Aloren · Семейство моделей</h3>
     <p>Выберите оптимальный режим работы.</p>
     <div class="opts">
-      <button class="on" onclick="pick(this, 'Универсальная модель с автоматическим переключением в режим кода (minimax-m3.1-flash).')"><span><strong>Aloren Radon</strong><span class="sub">Основная + авто-код</span></span><span>●</span></button>
-      <button onclick="pick(this, 'Глубокий анализ и сложные задачи (thinkingmachines/inkling-2-small).')"><span><strong>Aloren Actinium</strong><span class="sub">Глубокий анализ</span></span><span>○</span></button>
-      <button onclick="pick(this, 'Лёгкая модель для быстрых повседневных ответов (poolside/laguna-xs-2.1).')"><span><strong>Aloren Nitrogen</strong><span class="sub">Высокая скорость</span></span><span>○</span></button>
-      <button onclick="pick(this, 'Компактная модель с пошаговым рассуждением.')"><span><strong>Aloren Lithium</strong><span class="sub">Быстрое рассуждение</span></span><span>○</span></button>
+      <button class="on" onclick="pick(this, 'Универсальная модель для общения, анализа фото и генерации кода.')"><span><strong>Aloren Radon</strong><span class="sub">Основная</span></span><span>●</span></button>
+      <button onclick="pick(this, 'Глубокий анализ и сложные задачи.')"><span><strong>Aloren Actinium</strong><span class="sub">Глубокий анализ</span></span><span>○</span></button>
+      <button onclick="pick(this, 'Сверхбыстрая мультимодальная модель Google (авто-резерв 3.1 Flash Lite).')"><span><strong>Gemini 3.5 Flash Lite</strong><span class="sub">Google AI Studio</span></span><span>○</span></button>
+      <button onclick="pick(this, 'Открытая модель Google 31B для текста, кода и изображений.')"><span><strong>Gemma 4 31B</strong><span class="sub">Google AI Studio</span></span><span>○</span></button>
     </div>
-    <div class="out" id="out">Универсальная модель с автоматическим переключением в режим кода (minimax-m3.1-flash).</div>
+    <div class="out" id="out">Универсальная модель для общения, анализа фото и генерации кода.</div>
   </div>
   <script>
     function pick(btn, text) {
@@ -324,8 +372,7 @@
             id: 'm-102',
             role: 'assistant',
             model: 'Aloren Radon',
-            routedForCode: true,
-            resolvedApiModel: 'minimaxai/minimax-m3.1-flash',
+            resolvedApiModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
             thinking: 'Оцениваю масштаб корпуса (500 тыс. документов ≈ 4–6 млн фрагментов). Для задержки ниже 250 мс оптимален гибридный поиск: плотные векторы HNSW + BM25, затем компактный кросс-энкодер для топ-40 кандидатов.',
             thinkingTime: '1.6 с',
             content: `Для корпуса на **500 000 документов** лучше всего работает двухступенчатый гибридный контур: он объединяет точность ключевых слов и понимание смысла, оставаясь простым в поддержке.
@@ -412,10 +459,12 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Vercel Server API Detection & Smart Routers
+     Vercel Server API Detection & Model Resolver
      ======================================================================== */
   let serverApiConfigured = false;
+  let serverGoogleConfigured = false;
   let serverMediaConfigured = false;
+  let serverSearchConfigured = false;
   let serverApiChecked = false;
 
   function getCustomApiKey() {
@@ -443,7 +492,14 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.imageEndpoint) || '/api/image';
   }
 
-  function hasActiveApi() {
+  function getSearchEndpoint() {
+    return (window.ALOREN_CONFIG && window.ALOREN_CONFIG.searchEndpoint) || '/api/search';
+  }
+
+  function hasActiveApiForModel(resolvedModel) {
+    if (resolvedModel && resolvedModel.provider === 'google') {
+      return serverGoogleConfigured;
+    }
     return serverApiConfigured || Boolean(getCustomApiKey());
   }
 
@@ -451,7 +507,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (!window.location || !window.location.protocol.startsWith('http')) {
       serverApiChecked = true;
       serverApiConfigured = false;
+      serverGoogleConfigured = false;
       serverMediaConfigured = false;
+      serverSearchConfigured = false;
       applyModelUI();
       return;
     }
@@ -460,80 +518,54 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       if (res.ok) {
         const data = await res.json();
         serverApiConfigured = Boolean(data && data.configured);
-        serverMediaConfigured = Boolean(data && (data.mediaConfigured || data.agnesConfigured));
+        serverGoogleConfigured = Boolean(data && data.googleConfigured);
+        serverMediaConfigured = Boolean(data && (data.imageConfigured || data.mediaConfigured || data.agnesConfigured));
+        serverSearchConfigured = Boolean(data && data.searchConfigured);
       } else {
         serverApiConfigured = false;
+        serverGoogleConfigured = false;
         serverMediaConfigured = false;
+        serverSearchConfigured = false;
       }
     } catch {
       serverApiConfigured = false;
+      serverGoogleConfigured = false;
       serverMediaConfigured = false;
+      serverSearchConfigured = false;
     } finally {
       serverApiChecked = true;
       applyModelUI();
     }
   }
 
-  function isCodingRequest(promptText, attachments = []) {
-    if (state.activeTools.includes('artifact')) return true;
-    if (state.activePersonaId === 'arch-code') return true;
-
-    const codeExtRe = /\.(py|js|ts|tsx|jsx|html|css|scss|json|sql|go|rs|java|kt|cpp|c|h|cs|php|rb|sh|yaml|yml|toml|vue|svelte)$/i;
-    if (attachments.some(att => att && att.name && codeExtRe.test(att.name))) {
-      return true;
-    }
-
-    const text = (promptText || '').toLowerCase();
-    if (text.includes('```') || /(<html|<div|<script|def\s+\w+\(|function\s+\w+\(|const\s+\w+\s*=|import\s+\w+|select\s+.+\s+from\s+)/i.test(text)) {
-      return true;
-    }
-
-    const codingKeywords = [
-      /\bкод(а|у|ом|е|ить|инг|иров|овую)?\b/,
-      /\bпрограмм(а|у|ы|е|ирован|ный|ист)/,
-      /\bскрипт(а|ы|ов|ом)?\b/,
-      /\bфункци(я|ю|и|й)\b/,
-      /\bалгоритм(а|ы|ов)?\b/,
-      /\bрефактор/,
-      /\bдебаг|\bотладк|\bисправ[ьи]\s+(ошибк|баг)|\bпочини\s+(код|ошибк|баг|скрипт|сайт)/,
-      /\bбаг(и|а|ов)?\b|\bстектрейс|\btraceback|\bисключени/,
-      /\bсайт(а|ы|ов)?\b|\bлендинг|\bвеб-?приложени|\bприложени(е|я|й)\b/,
-      /\bсобер(и|ём|ем)\s+проект|\bсозд(ай|ать)\s+(проект|сайт|бота|приложени|игру|сервер|бэкенд|фронтенд)/,
-      /\bнапиши\s+(на\s+)?(python|js|javascript|ts|typescript|html|css|sql|c\+\+|c#|java|go|rust|php|bash|бота|парсер|сервер|компонент|класс|тест)/,
-      /\bвёрстк|\bверстк|\bфронтенд|\bбэкенд|\bбэкэнд|\bсерверн|\bэндпоинт|\bпарсер|\bтелеграм-?бот|\bтг-?бот/,
-      /\bбаз[ауы]\s+данн|\bмиграц|\bзапрос\s+sql|\bрегулярк|\bregex/,
-      /\b(python|javascript|typescript|html5?|css3?|scss|tailwind|react|next\.?js|vue|svelte|angular|node\.?js|express|fastapi|django|flask|sqlalchemy|postgres|mysql|sqlite|mongodb|redis|docker|kubernetes|nginx|git|github|linux|bash|powershell|c\+\+|c#|csharp|golang|rust|kotlin|swift|flutter|dart|php|laravel|unity|unreal|webgl|three\.?js|vite|webpack|npm|pip|api|rest|graphql|websocket|sse|json|yaml|crud|orm|jwt|oauth|cors)\b/,
-      /\b(code|coding|program|script|debug|refactor|compile|build\s+a?\s*(project|app|website|bot|api|server)|implement|function|class|component|frontend|backend|fullstack|bug|error|syntax)\b/
-    ];
-
-    return codingKeywords.some(re => re.test(text));
-  }
-
-  function resolveModelForRequest(promptText, attachments = []) {
+  function resolveModelForRequest() {
     const selectedKey = MODELS[state.model] ? state.model : 'radon';
     const info = MODELS[selectedKey];
-
-    // When Aloren Radon is selected and user asks anything code/project-related,
-    // automatically switch the underlying NVIDIA model to minimaxai/minimax-m3.1-flash.
-    if (selectedKey === 'radon' && isCodingRequest(promptText, attachments)) {
-      return {
-        key: selectedKey,
-        displayName: `${info.label} ${info.version}`,
-        apiModel: info.codeApiModel,
-        routedForCode: true,
-        speed: info.speed,
-        thinks: true
-      };
-    }
-
     return {
       key: selectedKey,
-      displayName: `${info.label} ${info.version}`,
+      provider: info.provider || 'nvidia',
+      displayName: info.name || `${info.label} ${info.version}`,
       apiModel: info.apiModel,
       routedForCode: false,
       speed: info.speed,
       thinks: info.thinks
     };
+  }
+
+  function extractUrlsFromText(text) {
+    if (!text) return [];
+    const matches = String(text).match(/https?:\/\/[^\s<>()\[\]"'`]+/gi) || [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of matches) {
+      const clean = raw.replace(/[.,;:!?)]+$/, '');
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+      if (out.length >= 3) break;
+    }
+    return out;
   }
 
   function detectMediaMode(promptText, attachments = []) {
@@ -771,6 +803,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
     modelSelectorBtn: document.getElementById('modelSelectorBtn'),
     modelPopover: document.getElementById('modelPopover'),
+    openAllModelsBtn: document.getElementById('openAllModelsBtn'),
     currentModelLabel: document.getElementById('currentModelLabel'),
     currentModelVersion: document.getElementById('currentModelVersion'),
     apiModeIndicator: document.getElementById('apiModeIndicator'),
@@ -781,7 +814,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
     tempChatBtn: document.getElementById('tempChatBtn'),
     tempBanner: document.getElementById('tempBanner'),
-    themeToggleBtn: document.getElementById('themeToggleBtn'),
     openSettingsBtn: document.getElementById('openSettingsBtn'),
 
     viewChat: document.getElementById('viewChat'),
@@ -857,9 +889,15 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     apiBaseUrlInput: document.getElementById('apiBaseUrlInput'),
     apiKeyInput: document.getElementById('apiKeyInput'),
     settingsApiStatus: document.getElementById('settingsApiStatus'),
+    settingsGoogleStatus: document.getElementById('settingsGoogleStatus'),
+    settingsSearchStatus: document.getElementById('settingsSearchStatus'),
     settingsMediaStatus: document.getElementById('settingsMediaStatus'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn'),
     clearAllChatsBtn: document.getElementById('clearAllChatsBtn'),
+
+    allModelsModal: document.getElementById('allModelsModal'),
+    allModelsSearchInput: document.getElementById('allModelsSearchInput'),
+    allModelsList: document.getElementById('allModelsList'),
 
     lightboxModal: document.getElementById('lightboxModal'),
     lightboxImg: document.getElementById('lightboxImg'),
@@ -896,6 +934,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   function formatInline(text) {
     let s = escapeHtml(text);
     s = s.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
     return s;
@@ -1178,13 +1217,25 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
     const hasCustom = Boolean(getCustomApiKey());
     const hasServer = serverApiConfigured;
-    const isLive = hasServer || hasCustom;
+    const isLive = hasServer || serverGoogleConfigured || hasCustom;
 
     el.settingsApiStatus.textContent = hasCustom
       ? 'Чат: локальный ключ'
       : hasServer
         ? 'NVIDIA NIM активен'
-        : (serverApiChecked ? 'Чат: демо-режим' : 'Проверка...');
+        : (serverApiChecked ? 'NVIDIA: нет ключа' : 'Проверка...');
+
+    if (el.settingsGoogleStatus) {
+      el.settingsGoogleStatus.textContent = serverGoogleConfigured
+        ? 'Google AI Studio активен'
+        : (serverApiChecked ? 'Google: нет ключа' : 'Google: ...');
+    }
+
+    if (el.settingsSearchStatus) {
+      el.settingsSearchStatus.textContent = serverSearchConfigured
+        ? 'Веб-поиск активен'
+        : (serverApiChecked ? 'Поиск: нет ключа' : 'Поиск: ...');
+    }
 
     if (el.settingsMediaStatus) {
       el.settingsMediaStatus.textContent = serverMediaConfigured
@@ -1198,7 +1249,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (txt) {
       txt.innerHTML = hasCustom
         ? `Локальный API · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
-        : hasServer
+        : isLive
           ? `Aloren Cloud активен · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`
           : `Демо-режим · добавьте ключи в Vercel · <button class="inline-link" id="openApiSettingsLink" type="button">Настройки</button>`;
       const link = document.getElementById('openApiSettingsLink');
@@ -1419,16 +1470,32 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         </div>`
       : '';
 
-    const cursorHtml = msg.streaming && !msg.generatingImage ? '<span class="typing-cursor"></span>' : '';
-    const routeBadgeHtml = msg.routedForCode
-      ? `<span class="route-badge" title="Автоматический переход на ${escapeHtml(msg.resolvedApiModel || 'minimaxai/minimax-m3.1-flash')}">Режим кода</span>`
+    const searchStatusHtml = msg.searchStatus
+      ? `<div class="web-search-status"><span class="web-search-dot"></span><span>${escapeHtml(msg.searchStatus)}</span></div>`
       : '';
 
+    const sourcesHtml = !msg.streaming && Array.isArray(msg.sources) && msg.sources.length
+      ? `<div class="web-sources-box">
+          <div class="web-sources-title">Источники (${msg.sources.length})</div>
+          <div class="web-sources-list">
+            ${msg.sources.map(src => `
+              <a class="web-source-chip" href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(src.title)}">
+                <span class="web-source-chip-title">${escapeHtml(src.title || src.site_name || src.url)}</span>
+                ${src.site_name ? `<span class="web-source-chip-domain">${escapeHtml(src.site_name)}</span>` : ''}
+              </a>
+            `).join('')}
+          </div>
+        </div>`
+      : '';
+
+    const cursorHtml = msg.streaming && !msg.generatingImage && !msg.searchStatus ? '<span class="typing-cursor"></span>' : '';
+
     return `
-      ${msg.model ? `<div class="assistant-meta-line"><span title="${escapeHtml(msg.resolvedApiModel || '')}">${escapeHtml(msg.model)}</span>${routeBadgeHtml}</div>` : ''}
+      ${msg.model ? `<div class="assistant-meta-line"><span title="${escapeHtml(msg.resolvedApiModel || '')}">${escapeHtml(msg.model)}</span></div>` : ''}
+      ${searchStatusHtml}
       ${thinkingHtml}
       <div class="prose">${renderMarkdown(msg.content)}${cursorHtml}</div>
-      <div class="assistant-media-slot">${shimmerHtml}${imageHtml}${artifactHtml}</div>
+      <div class="assistant-media-slot">${shimmerHtml}${imageHtml}${artifactHtml}${sourcesHtml}</div>
       ${msg.streaming ? '' : `
         <div class="message-actions">
           <button class="msg-action-btn" data-action="copy" data-msg-idx="${idx}" title="Копировать ответ" aria-label="Копировать">
@@ -1492,6 +1559,26 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     const body = row.querySelector('.assistant-body');
     if (!body) return;
 
+    // 0. Update web search status indicator in-place
+    const existingSearchStatus = body.querySelector('.web-search-status');
+    if (msg.searchStatus) {
+      if (!existingSearchStatus) {
+        const metaLine = body.querySelector('.assistant-meta-line');
+        const temp = document.createElement('div');
+        temp.innerHTML = `<div class="web-search-status"><span class="web-search-dot"></span><span>${escapeHtml(msg.searchStatus)}</span></div>`;
+        if (metaLine && metaLine.nextSibling) {
+          body.insertBefore(temp.firstElementChild, metaLine.nextSibling);
+        } else {
+          body.prepend(temp.firstElementChild);
+        }
+      } else {
+        const span = existingSearchStatus.querySelector('span:last-child');
+        if (span && span.textContent !== msg.searchStatus) span.textContent = msg.searchStatus;
+      }
+    } else if (existingSearchStatus) {
+      existingSearchStatus.remove();
+    }
+
     // 1. Update thinking block in-place without closing it if user opened it
     if (msg.thinking) {
       let thinkBox = body.querySelector('.thinking-box');
@@ -1521,7 +1608,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     // 2. Update prose block in-place
     const proseEl = body.querySelector('.prose');
     if (proseEl) {
-      const cursor = msg.streaming && !msg.generatingImage ? '<span class="typing-cursor"></span>' : '';
+      const cursor = msg.streaming && !msg.generatingImage && !msg.searchStatus ? '<span class="typing-cursor"></span>' : '';
       proseEl.innerHTML = renderMarkdown(msg.content) + cursor;
     }
 
@@ -1671,31 +1758,70 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Live NVIDIA NIM Chat API Caller
+     Live Web Search & Page Reader (TinyFish via /api/search)
      ======================================================================== */
-  async function callNvidiaApi(messagesHistory, resolvedModel, assistantMsg, onUpdate) {
-    const customKey = getCustomApiKey();
-    const endpoint = getChatEndpoint();
+  async function callSearchApi(query, urls = []) {
+    streamAbortController = new AbortController();
+    const res = await fetch(getSearchEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, urls, deep: true }),
+      signal: streamAbortController.signal
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      let msg = errText.slice(0, 180);
+      try {
+        const j = JSON.parse(errText);
+        if (j?.error) msg = j.error;
+      } catch {
+        // raw
+      }
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+    return res.json();
+  }
+
+  /* ========================================================================
+     Live Chat API Caller (NVIDIA NIM + Google AI Studio + Universal Vision)
+     ======================================================================== */
+  async function callChatApi(messagesHistory, resolvedModel, assistantMsg, onUpdate, webContext = '') {
+    const customKey = resolvedModel.provider === 'google' ? '' : getCustomApiKey();
+    const endpoint = resolvedModel.provider === 'google'
+      ? ((window.ALOREN_CONFIG && window.ALOREN_CONFIG.chatEndpoint) || '/api/chat')
+      : getChatEndpoint();
     const payloadMessages = [];
 
     const persona = ASSISTANTS.find(a => a.id === state.activePersonaId);
+    const todayStr = new Date().toISOString().slice(0, 10);
     const sysParts = [
-      `Ты ${resolvedModel.displayName} — минималистичный, точный и полезный ИИ-ассистент системы Aloren. Отвечай ясно, структурированно и на языке пользователя.`
+      `Ты ${resolvedModel.displayName} — минималистичный, точный и полезный ИИ-ассистент системы Aloren. Текущая дата: ${todayStr}. Отвечай ясно, структурированно и на языке пользователя.`
     ];
-    if (resolvedModel.routedForCode) {
-      sysParts.push('Сейчас активен режим разработки: давай чистый, рабочий и хорошо структурированный код.');
-    }
     if (persona) {
       sysParts.push(`Твоя специализация: ${persona.name}. ${persona.description}`);
     }
     if (state.customInstructions) {
       sysParts.push(state.customInstructions);
     }
-    payloadMessages.push({ role: 'system', content: sysParts.join(' ') });
+    if (webContext) {
+      sysParts.push(
+        `Ниже приведены актуальные данные, полученные из интернета по запросу пользователя. Опирайся на них в ответе, не выдумывай факты и при необходимости добавляй ссылки в формате [Название](URL).\n\n${webContext}`
+      );
+    }
+    payloadMessages.push({ role: 'system', content: sysParts.join('\n\n') });
 
+    const useServerProxy = endpoint.startsWith('/') || endpoint.includes('/api/chat');
     messagesHistory.forEach(m => {
       if (m.role === 'user' || m.role === 'assistant') {
-        payloadMessages.push({ role: m.role, content: m.content });
+        const entry = { role: m.role, content: m.content };
+        if (m.role === 'user' && useServerProxy && Array.isArray(m.attachments)) {
+          const imgs = m.attachments
+            .filter(a => a && a.isImage && (a.dataUrl || a.url))
+            .map(a => a.dataUrl || a.url)
+            .slice(0, 4);
+          if (imgs.length) entry.images = imgs;
+        }
+        payloadMessages.push(entry);
       }
     });
 
@@ -1714,7 +1840,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       body: JSON.stringify({
         model: resolvedModel.apiModel,
         messages: payloadMessages,
-        temperature: resolvedModel.routedForCode ? 0.35 : 0.7,
+        temperature: 0.7,
         max_tokens: 4096,
         stream: true
       }),
@@ -1731,6 +1857,11 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         // Keep raw errMsg
       }
       throw new Error(`HTTP ${res.status}${errMsg ? ' — ' + errMsg : ''}`);
+    }
+
+    const actualModel = res.headers.get('X-Aloren-Model');
+    if (actualModel) {
+      assistantMsg.resolvedApiModel = actualModel;
     }
 
     const reader = res.body.getReader();
@@ -1882,41 +2013,13 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ? `Я изучил прикреплённые материалы (${attachments.map(a => `\`${a.name}\``).join(', ')}).\n\n`
       : '';
 
-    if (resolvedModel.routedForCode || state.activeTools.includes('artifact')) {
+    if (state.activeTools.includes('artifact')) {
       return {
-        thinking: `Обнаружена задача с кодом — Aloren Radon автоматически переключил маршрут на модель \`${resolvedModel.apiModel}\`. Продумываю чистую реализацию.`,
-        thinkingTime: '1.5 с',
-        content: `${attachNote}Запрос распознан как задача разработки — при подключённом ключе NVIDIA NIM **Aloren Radon** автоматически отправляет его в \`minimaxai/minimax-m3.1-flash\`.
+        thinking: `Подготавливаю интерактивный код в выбранной модели ${resolvedModel.displayName}.`,
+        thinkingTime: '1.2 с',
+        content: `${attachNote}Интерактивный артефакт собран текущей моделью **${resolvedModel.displayName}**.
 
-\`\`\`javascript
-export async function streamAloren({ baseUrl, apiKey, model, messages, signal, onToken }) {
-  const response = await fetch(\`\${baseUrl}/chat/completions\`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': \`Bearer \${apiKey}\`
-    },
-    body: JSON.stringify({ model, messages, stream: true }),
-    signal
-  });
-
-  if (!response.ok) throw new Error(\`API error: \${response.status}\`);
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    for (const line of decoder.decode(value).split('\\n')) {
-      if (!line.startsWith('data: ') || line.includes('[DONE]')) continue;
-      const delta = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
-      if (delta) onToken(delta);
-    }
-  }
-}
-\`\`\`
-
-Добавьте ключ \`NVIDIA_API_KEY\` в переменные окружения Vercel (**Settings → Environment Variables**) и нажмите **Redeploy**, чтобы проверить живые ответы.`,
+Добавьте ключи API в переменные окружения Vercel (**Settings → Environment Variables**) и нажмите **Redeploy**, чтобы включить живые ответы.`,
         artifact: ARTIFACT_TEMPLATES.interactiveComponent
       };
     }
@@ -1961,8 +2064,8 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
 ### Этап 1 · Проверка ключей в Vercel
 - Добавить серверные ключи в **Project Settings → Environment Variables** и сделать **Redeploy**.
 
-### Этап 2 · Проверка моделей и медиа
-- Проверить чат (\`Radon\`, авто-код \`minimax-m3.1-flash\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`) и генерацию 4K-изображений.`
+### Этап 2 · Проверка моделей и функций
+- Проверить чат (\`Radon\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`, \`Gemini 3.5 Flash Lite\`, \`Gemma 4 31B\`), веб-поиск и генерацию 4K-изображений.`
       };
     }
 
@@ -1977,12 +2080,13 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       };
     }
 
+    const keyHint = resolvedModel.provider === 'google' ? 'GEMINI_API_KEY' : 'NVIDIA_API_KEY';
     return {
       thinking: isThinkingModel ? `Анализирую запрос в режиме ${resolvedModel.displayName} (${resolvedModel.apiModel}).` : null,
       thinkingTime: '1.2 с',
-      content: `${attachNote}Сейчас активен встроенный **демо-режим** модели **${resolvedModel.displayName}** (маршрут NVIDIA: \`${resolvedModel.apiModel}\`).
+      content: `${attachNote}Сейчас активен встроенный **демо-режим** модели **${resolvedModel.displayName}**.
 
-Чтобы получать живые ответы от нейросети на Vercel, добавьте переменную окружения \`NVIDIA_API_KEY\` в **Project Settings → Environment Variables** и нажмите **Redeploy**.`
+Чтобы получать живые ответы от этой модели на Vercel, добавьте переменную окружения \`${keyHint}\` в **Project Settings → Environment Variables** и нажмите **Redeploy**.`
     };
   }
 
@@ -2011,6 +2115,7 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       if (last && last.role === 'assistant') {
         last.streaming = false;
         last.generatingImage = false;
+        last.searchStatus = '';
         finalizeAssistantMessage(last);
       }
       saveState();
@@ -2164,30 +2269,64 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
     }
 
     // ----------------------------------------------------------------------
-    // BRANCH 2: Live NVIDIA NIM Chat Streaming (Zero-Jitter Incremental DOM)
+    // BRANCH 2: Live Chat Streaming (NVIDIA NIM + Google AI Studio + TinyFish Search + Vision)
     // ----------------------------------------------------------------------
-    const hasApi = hasActiveApi();
+    const hasApi = hasActiveApiForModel(resolved);
     if (hasApi) {
       try {
-        await callNvidiaApi(targetMessages.slice(0, -1), resolved, assistantMsg, () => {
+        const searchToolOn = state.activeTools.includes('search');
+        const directUrls = extractUrlsFromText(text);
+        let webContext = '';
+
+        if ((searchToolOn || directUrls.length > 0) && serverSearchConfigured) {
+          assistantMsg.searchStatus = searchToolOn
+            ? 'Поиск в интернете...'
+            : (directUrls.length > 1 ? 'Чтение страниц...' : 'Чтение страницы...');
           scheduleStreamRender(assistantMsg);
-        });
+
+          try {
+            const cleanQuery = searchToolOn
+              ? text.replace(/https?:\/\/[^\s]+/gi, '').trim() || text
+              : '';
+            const searchResult = await callSearchApi(cleanQuery, directUrls);
+            if (Array.isArray(searchResult?.sources) && searchResult.sources.length) {
+              assistantMsg.sources = searchResult.sources;
+            }
+            if (searchResult?.contextText) {
+              webContext = searchResult.contextText;
+            }
+          } catch (searchErr) {
+            if (searchErr.name === 'AbortError') throw searchErr;
+            // Non-fatal: continue answering even if search temporarily failed
+          } finally {
+            assistantMsg.searchStatus = '';
+            scheduleStreamRender(assistantMsg);
+          }
+        } else if (searchToolOn && !serverSearchConfigured) {
+          showToast('Добавьте TINYFISH_API_KEY в Vercel для поиска в интернете');
+        }
+
+        await callChatApi(targetMessages.slice(0, -1), resolved, assistantMsg, () => {
+          scheduleStreamRender(assistantMsg);
+        }, webContext);
         const liveHtmlArtifact = extractHtmlArtifactFromMarkdown(assistantMsg.content);
         if (liveHtmlArtifact) {
           assistantMsg.artifact = liveHtmlArtifact;
         }
       } catch (err) {
+        assistantMsg.searchStatus = '';
         if (err.name !== 'AbortError') {
           const isCors = err instanceof TypeError || /failed to fetch|networkerror/i.test(String(err.message));
           if (isCors) {
-            assistantMsg.content += `\n\n> **Не удалось связаться с API.** Если вы тестируете локально через свой ключ, запустите \`NVIDIA_API_KEY=nvapi-... python3 proxy.py\` и откройте \`http://127.0.0.1:8787\`.`;
+            assistantMsg.content += `\n\n> **Не удалось связаться с API.** Если вы тестируете локально, запустите \`python3 proxy.py\` и откройте \`http://127.0.0.1:8787\`.`;
           } else {
-            assistantMsg.content += `\n\n> **Ошибка API (${escapeHtml(resolved.apiModel)})**: ${err.message}`;
+            assistantMsg.content += `\n\n> **Ошибка API (${escapeHtml(resolved.displayName)})**: ${err.message}`;
           }
         }
       } finally {
         isStreaming = false;
         assistantMsg.streaming = false;
+        assistantMsg.searchStatus = '';
         saveState();
         finalizeAssistantMessage(assistantMsg);
         updateSendButtonState();
@@ -2436,6 +2575,11 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       applyThemeAndFont();
       applyModelUI();
     }
+    if (id === 'allModelsModal') {
+      el.allModelsSearchInput.value = '';
+      renderAllModelsModal('');
+      setTimeout(() => el.allModelsSearchInput.focus(), 40);
+    }
   }
 
   function closeModal(id) {
@@ -2444,7 +2588,72 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
   }
 
   function closeAllModals() {
-    ['searchModal', 'planModal', 'settingsModal', 'lightboxModal'].forEach(closeModal);
+    ['searchModal', 'planModal', 'settingsModal', 'lightboxModal', 'allModelsModal'].forEach(closeModal);
+  }
+
+  function renderAllModelsModal(query = '') {
+    if (!el.allModelsList) return;
+    const q = query.trim().toLowerCase();
+
+    const activeEntries = Object.entries(MODELS).filter(([, m]) =>
+      !q || (m.name || '').toLowerCase().includes(q) || (m.desc || '').toLowerCase().includes(q)
+    );
+    const soonEntries = COMING_SOON_MODELS.filter((m) =>
+      !q || m.name.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q)
+    );
+
+    const sections = [];
+
+    if (activeEntries.length) {
+      sections.push(`
+        <div>
+          <div class="all-models-section-label">Доступные модели (${activeEntries.length})</div>
+          <div class="all-models-grid">
+            ${activeEntries.map(([key, m]) => {
+              const selected = state.model === key;
+              return `
+                <button class="all-model-item${selected ? ' is-selected' : ''}" type="button" data-select-all-model="${escapeHtml(key)}">
+                  <div class="all-model-main">
+                    <div class="all-model-name">
+                      <span>${escapeHtml(m.name)}</span>
+                      ${m.badge ? `<span class="badge-soft">${escapeHtml(m.badge)}</span>` : ''}
+                    </div>
+                    <div class="all-model-desc">${escapeHtml(m.desc || '')}</div>
+                  </div>
+                  ${selected ? '<span class="check-icon" style="opacity:1" aria-hidden="true">✓</span>' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (soonEntries.length) {
+      sections.push(`
+        <div>
+          <div class="all-models-section-label">Скоро (${soonEntries.length})</div>
+          <div class="all-models-grid">
+            ${soonEntries.map((m) => `
+              <button class="all-model-item is-coming-soon" type="button" disabled aria-disabled="true">
+                <div class="all-model-main">
+                  <div class="all-model-name"><span>${escapeHtml(m.name)}</span></div>
+                  <div class="all-model-desc">${escapeHtml(m.desc)}</div>
+                </div>
+                <span class="coming-soon-badge">Coming Soon</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (!sections.length) {
+      el.allModelsList.innerHTML = '<div class="search-empty">Модели не найдены</div>';
+      return;
+    }
+
+    el.allModelsList.innerHTML = sections.join('');
   }
 
   function openLightbox(imageId) {
@@ -2567,8 +2776,36 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       saveState();
       applyModelUI();
       closeAllPopovers();
-      showToast(`Модель: Aloren ${MODELS[state.model].version}`);
+      const chosen = MODELS[state.model];
+      showToast(`Модель: ${chosen ? chosen.name : state.model}`);
     });
+
+    if (el.openAllModelsBtn) {
+      el.openAllModelsBtn.addEventListener('click', () => {
+        closeAllPopovers();
+        openModal('allModelsModal');
+      });
+    }
+
+    if (el.allModelsSearchInput) {
+      el.allModelsSearchInput.addEventListener('input', (e) => {
+        renderAllModelsModal(e.target.value);
+      });
+    }
+
+    if (el.allModelsList) {
+      el.allModelsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-select-all-model]');
+        if (!btn) return;
+        const key = btn.dataset.selectAllModel;
+        if (!MODELS[key]) return;
+        state.model = key;
+        saveState();
+        applyModelUI();
+        closeModal('allModelsModal');
+        showToast(`Модель: ${MODELS[key].name}`);
+      });
+    }
 
     el.clearPersonaBtn.addEventListener('click', () => {
       state.activePersonaId = null;
@@ -2585,12 +2822,6 @@ export async function streamAloren({ baseUrl, apiKey, model, messages, signal, o
       renderSidebarHistory();
       renderChatMessages();
       showToast(state.tempMode ? 'Временный чат включён' : 'Обычный режим чата');
-    });
-
-    el.themeToggleBtn.addEventListener('click', () => {
-      state.theme = state.theme === 'light' ? 'dark' : 'light';
-      saveState();
-      applyThemeAndFont();
     });
 
     el.toolsToggleBtn.addEventListener('click', (e) => {
