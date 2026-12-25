@@ -6,9 +6,9 @@ const UPSTREAM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
 const ALLOWED_MODELS = new Set([
   'nvidia/nemotron-3.5-super-vl-120b-a12b',
-  'moonshotai/kimi-k3.1-pro',
-  'nvidia/nemotron-3-ultra-550b-a55b',
-  'z-ai/glm-5.3-flash',
+  'minimaxai/minimax-m3.1-flash',
+  'thinkingmachines/inkling-2-small',
+  'poolside/laguna-xs-2.1',
   'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'
 ]);
 

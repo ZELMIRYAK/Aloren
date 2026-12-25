@@ -4,10 +4,13 @@ export const config = {
 
 export default async function handler() {
   const configured = Boolean((process.env.NVIDIA_API_KEY || '').trim());
+  const agnesConfigured = Boolean((process.env.AGNES_API_KEY || '').trim());
   return new Response(
     JSON.stringify({
       configured,
-      provider: 'nvidia-nim'
+      agnesConfigured,
+      provider: 'nvidia-nim',
+      mediaProvider: 'agnes-ai'
     }),
     {
       status: 200,
