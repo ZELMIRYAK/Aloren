@@ -5,20 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aloren — ИИ-ассистент</title>
   <meta name="description" content="Aloren — минималистичная нейросеть для общения, анализа, кода и визуальной генерации." />
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/aloren-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles/aloren.css" />
 
-  <!-- Конфигурация серверного API (Vercel Edge Functions: /api/chat, /api/image, /api/video, /api/status).
-       Секретные ключи NVIDIA_API_KEY и AGNES_API_KEY хранятся в Vercel Environment Variables, не в коде! -->
+  <!-- Конфигурация серверного API (/api/chat, /api/image, /api/status).
+       Секретные ключи хранятся только в переменных окружения Vercel. -->
   <script>
     window.ALOREN_CONFIG = {
       chatEndpoint: "/api/chat",
       statusEndpoint: "/api/status",
-      imageEndpoint: "/api/image",
-      videoEndpoint: "/api/video"
+      imageEndpoint: "/api/image"
     };
   </script>
 </head>
@@ -31,13 +31,8 @@
     <aside class="sidebar" id="sidebar" aria-label="Навигация">
       <div class="sidebar-top">
         <button class="brand-btn" id="brandHomeBtn" title="На главную — Aloren" aria-label="Aloren">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" width="20" height="20">
-              <path d="M12 2.75C12.48 7.85 16.15 11.52 21.25 12C16.15 12.48 12.48 16.15 12 21.25C11.52 16.15 7.85 12.48 2.75 12C7.85 11.52 11.52 7.85 12 2.75Z" fill="currentColor"/>
-              <circle cx="12" cy="12" r="2.1" class="brand-mark-core"/>
-            </svg>
-          </span>
-          <span class="brand-name">Aloren</span>
+          <img class="brand-logo brand-logo-light" src="assets/aloren-logo-light.png" alt="Aloren" height="24" />
+          <img class="brand-logo brand-logo-dark" src="assets/aloren-logo-dark.png" alt="Aloren" height="24" />
         </button>
         <button class="icon-btn" id="sidebarCloseBtn" title="Скрыть боковую панель (⌘B)" aria-label="Скрыть боковую панель">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
@@ -139,6 +134,7 @@
           <!-- Model Switcher Dropdown -->
           <div class="dropdown-wrap" id="modelDropdownWrap">
             <button class="model-selector" id="modelSelectorBtn" aria-haspopup="listbox" aria-expanded="false">
+              <img class="model-selector-logo" src="assets/aloren-icon.png" alt="" width="19" height="19" />
               <span id="currentModelLabel">Aloren</span>
               <span class="model-version-tag" id="currentModelVersion">Radon</span>
               <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
@@ -256,39 +252,20 @@
               <div class="composer-box" id="composerBox">
                 <div class="composer-meta" id="composerMeta" hidden></div>
 
-                <!-- Media Generation Options Bar (Agnes Image 4K / Agnes Video 720P) -->
+                <!-- Media Generation Options Bar (4K Image) -->
                 <div class="media-options-bar" id="mediaOptionsBar" hidden>
-                  <span class="media-spec-badge" id="mediaSpecBadge">Agnes Image 2.5 Flash · 4K</span>
+                  <span class="media-spec-badge" id="mediaSpecBadge">Изображение · 4K</span>
 
                   <label class="media-select-wrap" title="Соотношение сторон (Авто или заданное)">
                     <span>Ратио</span>
                     <select id="mediaRatioSelect" class="media-select"></select>
                   </label>
 
-                  <label class="media-select-wrap" id="mediaDurationWrap" hidden title="Длительность видео от 4 до 12 секунд">
-                    <span>Длительность</span>
-                    <select id="mediaDurationSelect" class="media-select">
-                      <option value="auto" selected>Авто (5 с)</option>
-                      <option value="4">4 с</option>
-                      <option value="5">5 с</option>
-                      <option value="6">6 с</option>
-                      <option value="7">7 с</option>
-                      <option value="8">8 с</option>
-                      <option value="9">9 с</option>
-                      <option value="10">10 с</option>
-                      <option value="11">11 с</option>
-                      <option value="12">12 с</option>
-                    </select>
-                  </label>
-
                   <div class="media-ref-actions">
                     <button type="button" class="media-mini-btn" id="mediaAddPhotoBtn" title="Добавить референс-изображение">
                       + Фото <span id="mediaPhotoCount"></span>
                     </button>
-                    <button type="button" class="media-mini-btn" id="mediaAddAudioBtn" hidden title="Добавить референс-аудио (до 3 шт)">
-                      + Аудио <span id="mediaAudioCount"></span>
-                    </button>
-                    <button type="button" class="media-mini-btn" id="mediaAddUrlBtn" title="Добавить публичную HTTPS-ссылку на референс">
+                    <button type="button" class="media-mini-btn" id="mediaAddUrlBtn" title="Добавить публичную HTTPS-ссылку на фото">
                       + URL
                     </button>
                   </div>
@@ -296,10 +273,6 @@
 
                 <!-- Inline Reference URL Row -->
                 <div class="media-url-row" id="mediaUrlRow" hidden>
-                  <select id="mediaUrlKindSelect" class="media-select" aria-label="Тип референса">
-                    <option value="image">Фото URL</option>
-                    <option value="audio">Аудио URL</option>
-                  </select>
                   <input type="url" id="mediaUrlInput" class="media-url-input" placeholder="https://example.com/reference.png" autocomplete="off" />
                   <button type="button" class="media-mini-btn is-accent" id="mediaUrlConfirmBtn">Добавить</button>
                   <button type="button" class="media-mini-btn" id="mediaUrlCancelBtn">×</button>
@@ -315,10 +288,9 @@
 
                 <div class="composer-toolbar">
                   <div class="composer-tools-left">
-                    <input type="file" id="fileInput" hidden multiple accept="image/*,audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.txt,.md,.csv,.json,.py,.js,.html,.css,.pdf" />
+                    <input type="file" id="fileInput" hidden multiple accept="image/*,.txt,.md,.csv,.json,.py,.js,.html,.css,.pdf" />
                     <input type="file" id="refImageInput" hidden multiple accept="image/*" />
-                    <input type="file" id="refAudioInput" hidden multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac" />
-                    <button class="composer-icon-btn" id="attachFileBtn" type="button" title="Прикрепить файл, фото или аудио" aria-label="Прикрепить файл">
+                    <button class="composer-icon-btn" id="attachFileBtn" type="button" title="Прикрепить файл или изображение" aria-label="Прикрепить файл">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
                         <path d="M12 5v14M5 12h14"/>
                       </svg>
@@ -343,17 +315,7 @@
                           </span>
                           <span class="tool-menu-copy">
                             <strong>Создать изображение</strong>
-                            <span>Agnes Image 2.5 Flash · 4K, референс-фото</span>
-                          </span>
-                          <span class="tool-check">✓</span>
-                        </button>
-                        <button class="tool-menu-item" data-tool="video" role="menuitemcheckbox" aria-checked="false">
-                          <span class="tool-menu-icon icon-rose">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16"><rect x="3" y="5" width="14" height="14" rx="2.5"/><path d="m17 10 4-2.5v9L17 14z"/></svg>
-                          </span>
-                          <span class="tool-menu-copy">
-                            <strong>Создать видео</strong>
-                            <span>Agnes Video 2.5 Flash · 720P, 4–12 с, фото и аудио</span>
+                            <span>Генерация в 4K · поддержка референс-фото</span>
                           </span>
                           <span class="tool-check">✓</span>
                         </button>
@@ -424,14 +386,6 @@
                   <span>Создать изображение 4K</span>
                 </button>
 
-                <button class="suggestion-pill" data-chip="video">
-                  <svg class="chip-icon icon-rose" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15">
-                    <rect x="3" y="5" width="14" height="14" rx="2.5"/>
-                    <path d="m17 10 4-2.5v9L17 14z"/>
-                  </svg>
-                  <span>Создать видео 720P</span>
-                </button>
-
                 <button class="suggestion-pill" data-chip="data">
                   <svg class="chip-icon icon-sky" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15">
                     <path d="M4 19h16"/>
@@ -500,12 +454,11 @@
             <div class="page-header">
               <div>
                 <h1 class="page-title">Библиотека</h1>
-                <p class="page-subtitle">Сгенерированные изображения 4K, видео 720P и артефакты Aloren</p>
+                <p class="page-subtitle">Сгенерированные изображения 4K и сохранённые артефакты Aloren</p>
               </div>
               <div class="segmented-tabs" id="libraryFilterTabs">
                 <button class="seg-tab is-active" data-filter="all">Все</button>
                 <button class="seg-tab" data-filter="image">Изображения</button>
-                <button class="seg-tab" data-filter="video">Видео</button>
                 <button class="seg-tab" data-filter="artifact">Артефакты</button>
               </div>
             </div>
@@ -541,25 +494,19 @@
             <div class="page-header">
               <div>
                 <h1 class="page-title">Студия</h1>
-                <p class="page-subtitle">Agnes Image 2.5 Flash (4K) и Agnes Video 2.5 Flash (720P) с поддержкой референсов</p>
-              </div>
-              <div class="segmented-tabs" id="studioModeTabs">
-                <button class="seg-tab is-active" data-studio-mode="image" type="button">Изображение · 4K</button>
-                <button class="seg-tab" data-studio-mode="video" type="button">Видео · 720P</button>
+                <p class="page-subtitle">Генерация изображений 4K с поддержкой референс-фото</p>
               </div>
             </div>
 
             <div class="studio-composer-card">
-              <label class="studio-label" id="studioPromptLabel" for="studioPromptInput">Опишите сцену (Agnes Image 2.5 Flash · всегда 4K)</label>
+              <label class="studio-label" id="studioPromptLabel" for="studioPromptInput">Опишите сцену (4K, поддержка референс-фото)</label>
               <textarea id="studioPromptInput" class="studio-textarea" rows="3" placeholder="Например: минималистичный бетонный интерьер на рассвете, мягкие геометрические тени, тёплая терракотовая стена, 35мм..."></textarea>
 
               <div class="studio-refs-bar">
                 <input type="file" id="studioImageRefInput" hidden multiple accept="image/*" />
-                <input type="file" id="studioAudioRefInput" hidden multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac" />
                 <div class="studio-refs-actions">
                   <button type="button" class="btn-secondary studio-mini-btn" id="studioAddImageRefBtn">+ Референс фото</button>
-                  <button type="button" class="btn-secondary studio-mini-btn" id="studioAddAudioRefBtn" hidden>+ Референс аудио (до 3)</button>
-                  <input type="url" id="studioRefUrlInput" class="settings-input studio-url-input" placeholder="Или вставьте публичный HTTPS URL фото / аудио..." autocomplete="off" />
+                  <input type="url" id="studioRefUrlInput" class="settings-input studio-url-input" placeholder="Или вставьте публичный HTTPS URL фото..." autocomplete="off" />
                   <button type="button" class="btn-secondary studio-mini-btn" id="studioAddRefUrlBtn">Добавить URL</button>
                 </div>
                 <div class="composer-meta studio-refs-chips" id="studioRefsChips" hidden></div>
@@ -586,21 +533,9 @@
                     <button class="studio-pill" data-ratio="9:16" type="button">9:16</button>
                     <button class="studio-pill" data-ratio="4:3" type="button">4:3</button>
                     <button class="studio-pill" data-ratio="3:4" type="button">3:4</button>
-                    <button class="studio-pill studio-img-only" data-ratio="3:2" type="button">3:2</button>
-                    <button class="studio-pill studio-img-only" data-ratio="2:3" type="button">2:3</button>
+                    <button class="studio-pill" data-ratio="3:2" type="button">3:2</button>
+                    <button class="studio-pill" data-ratio="2:3" type="button">2:3</button>
                     <button class="studio-pill" data-ratio="21:9" type="button">21:9</button>
-                  </div>
-                </div>
-
-                <div class="studio-control-group" id="studioDurationGroup" hidden>
-                  <span class="studio-control-title">Длительность (4–12 с, по умолч. 5 с)</span>
-                  <div class="studio-pills" id="studioDurationPills">
-                    <button class="studio-pill" data-duration="4" type="button">4 с</button>
-                    <button class="studio-pill is-active" data-duration="5" type="button">5 с</button>
-                    <button class="studio-pill" data-duration="6" type="button">6 с</button>
-                    <button class="studio-pill" data-duration="8" type="button">8 с</button>
-                    <button class="studio-pill" data-duration="10" type="button">10 с</button>
-                    <button class="studio-pill" data-duration="12" type="button">12 с</button>
                   </div>
                 </div>
 
@@ -764,13 +699,13 @@
 
         <div class="setting-block">
           <div class="setting-label-row">
-            <label class="setting-label" for="apiBaseUrlInput">Подключение API (Vercel · NVIDIA NIM + Agnes AI)</label>
+            <label class="setting-label" for="apiBaseUrlInput">Подключение API (Aloren Cloud)</label>
             <div class="status-badges-row">
               <span class="badge-soft" id="settingsApiStatus">Проверка...</span>
-              <span class="badge-soft" id="settingsAgnesStatus">Agnes: ...</span>
+              <span class="badge-soft" id="settingsMediaStatus">Медиа: ...</span>
             </div>
           </div>
-          <p class="setting-hint">На Vercel ключи берутся безопасно на сервере из переменных окружения <code>NVIDIA_API_KEY</code> (чат) и <code>AGNES_API_KEY</code> (изображения 4K и видео 720P). Поля ниже нужны только для локального переопределения чат-API.</p>
+          <p class="setting-hint">На сервере ключи берутся безопасно из переменных окружения Vercel. Поля ниже нужны только для локального переопределения чат-API.</p>
 
           <div class="settings-grid">
             <div>
@@ -805,7 +740,7 @@
         <div id="lightboxPrompt" class="lightbox-prompt"></div>
         <div class="lightbox-actions">
           <a id="lightboxDownload" class="btn-secondary" download>Скачать</a>
-          <button id="lightboxRefVideoBtn" class="btn-secondary" type="button">Референс для видео</button>
+          <button id="lightboxRefImageBtn" class="btn-secondary" type="button">Как референс</button>
           <button id="lightboxReuseBtn" class="btn-primary" type="button">Повторить в чате</button>
         </div>
       </div>

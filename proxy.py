@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Aloren — Локальный сервер для проверки сайта в точности как на Vercel.
-Эмулирует /api/status, /api/chat, /api/image и /api/video,
+Эмулирует /api/status, /api/chat и /api/image,
 читая NVIDIA_API_KEY и AGNES_API_KEY из окружения или .env.local / .env.
 
 Запуск:
@@ -22,11 +22,8 @@ HOST = "127.0.0.1"
 PORT = 8787
 UPSTREAM_CHAT = "https://integrate.api.nvidia.com/v1/chat/completions"
 UPSTREAM_AGNES_IMAGE = "https://apihub.agnes-ai.com/v1/images/generations"
-UPSTREAM_AGNES_VIDEO_CREATE = "https://apihub.agnes-ai.com/v1/videos"
-UPSTREAM_AGNES_VIDEO_POLL = "https://apihub.agnes-ai.com/agnesapi"
 
 IMAGE_RATIOS = {"1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2", "21:9"}
-VIDEO_RATIOS = {"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
 
 
 def load_env_key(var_name: str) -> str:
@@ -66,58 +63,16 @@ class AlorenLocalHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/status":
+            img_ok = bool(load_env_key("AGNES_API_KEY"))
             self._send_json(
                 200,
                 {
                     "configured": bool(load_env_key("NVIDIA_API_KEY")),
-                    "agnesConfigured": bool(load_env_key("AGNES_API_KEY")),
-                    "provider": "nvidia-nim",
-                    "mediaProvider": "agnes-ai",
+                    "imageConfigured": img_ok,
+                    "mediaConfigured": img_ok,
+                    "provider": "aloren-cloud",
                 },
             )
-            return
-
-        if parsed.path == "/api/video":
-            key = load_env_key("AGNES_API_KEY")
-            if not key:
-                self._send_json(503, {"error": "AGNES_API_KEY не задан в окружении или .env.local"})
-                return
-            qs = urllib.parse.parse_qs(parsed.query)
-            video_id = (qs.get("video_id") or [""])[0].strip()
-            if not video_id:
-                self._send_json(400, {"error": "video_id query parameter is required"})
-                return
-            poll_url = (
-                f"{UPSTREAM_AGNES_VIDEO_POLL}?video_id={urllib.parse.quote(video_id)}"
-                f"&model_name=agnes-video-2.5-flash"
-            )
-            req = urllib.request.Request(
-                poll_url,
-                headers={"Authorization": f"Bearer {key}"},
-                method="GET",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    raw = json.loads(resp.read().decode("utf-8"))
-                    self._send_json(
-                        200,
-                        {
-                            "video_id": raw.get("video_id") or raw.get("id") or video_id,
-                            "status": raw.get("status") or "queued",
-                            "progress": raw.get("progress", 0),
-                            "url": raw.get("url"),
-                            "error": raw.get("error"),
-                            "seconds": raw.get("seconds"),
-                            "size": raw.get("size") or "720P",
-                            "created_at": raw.get("created_at"),
-                            "completed_at": raw.get("completed_at"),
-                        },
-                    )
-            except urllib.error.HTTPError as e:
-                err_body = e.read().decode("utf-8", errors="replace")
-                self._send_json(e.code, {"error": f"Agnes Video poll error ({e.code})", "details": err_body[:300]})
-            except Exception as e:
-                self._send_json(502, {"error": str(e)})
             return
 
         super().do_GET()
@@ -125,7 +80,7 @@ class AlorenLocalHandler(http.server.SimpleHTTPRequestHandler):
     def _handle_image(self, raw_body: bytes):
         key = load_env_key("AGNES_API_KEY")
         if not key:
-            self._send_json(503, {"error": "AGNES_API_KEY не задан в окружении или .env.local"})
+            self._send_json(503, {"error": "Генерация изображений не настроена на сервере."})
             return
         try:
             body = json.loads(raw_body.decode("utf-8"))
@@ -176,7 +131,6 @@ class AlorenLocalHandler(http.server.SimpleHTTPRequestHandler):
                 result = {
                     "url": img_url,
                     "revised_prompt": item.get("revised_prompt"),
-                    "model": "agnes-image-2.5-flash",
                     "size": "4K",
                     "ratio": payload.get("ratio", "auto"),
                     "created": data.get("created"),
@@ -193,99 +147,18 @@ class AlorenLocalHandler(http.server.SimpleHTTPRequestHandler):
                 else:
                     self._send_json(200, result)
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")
+            msg = "Превышен лимит запросов генерации изображений." if e.code == 429 else f"Ошибка генерации изображения ({e.code})."
             if body.get("stream") is True:
                 self.send_response(200)
                 self._send_cors()
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.end_headers()
-                err_evt = {"type": "error", "status": e.code, "error": f"Agnes Image API error ({e.code})", "details": err_body[:300]}
+                err_evt = {"type": "error", "status": e.code, "error": msg}
                 self.wfile.write(f"data: {json.dumps(err_evt, ensure_ascii=False)}\n\n".encode("utf-8"))
             else:
-                self._send_json(e.code, {"error": f"Agnes Image API error ({e.code})", "details": err_body[:300]})
-        except Exception as e:
-            self._send_json(502, {"error": str(e)})
-
-    def _handle_video_create(self, raw_body: bytes):
-        key = load_env_key("AGNES_API_KEY")
-        if not key:
-            self._send_json(503, {"error": "AGNES_API_KEY не задан в окружении или .env.local"})
-            return
-        try:
-            body = json.loads(raw_body.decode("utf-8"))
+                self._send_json(e.code, {"error": msg})
         except Exception:
-            self._send_json(400, {"error": "Invalid JSON body"})
-            return
-
-        prompt = str(body.get("prompt") or "").strip()
-        if not prompt:
-            self._send_json(400, {"error": "prompt is required"})
-            return
-
-        images = [x.strip() for x in (body.get("images") or []) if isinstance(x, str) and x.strip()]
-        audios = [x.strip() for x in (body.get("audios") or []) if isinstance(x, str) and x.strip()]
-        if len(images) > 5:
-            self._send_json(400, {"error": "Максимум 5 референс-изображений для Agnes Video 2.5 Flash"})
-            return
-        if len(audios) > 3:
-            self._send_json(400, {"error": "Максимум 3 референс-аудио для Agnes Video 2.5 Flash"})
-            return
-
-        try:
-            sec = int(body.get("seconds", 5))
-        except Exception:
-            sec = 5
-        sec = max(4, min(12, sec))
-
-        mode = "reference" if (images or audios) else "text"
-        payload = {
-            "model": "agnes-video-2.5-flash",
-            "prompt": prompt,
-            "mode": mode,
-            "seconds": str(sec),
-            "size": "720P",
-        }
-        ratio = str(body.get("aspect_ratio") or "").strip()
-        if ratio in VIDEO_RATIOS:
-            payload["aspect_ratio"] = ratio
-        if mode == "reference":
-            if images:
-                payload["images"] = images
-            if audios:
-                payload["audios"] = audios
-
-        req = urllib.request.Request(
-            UPSTREAM_AGNES_VIDEO_CREATE,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {key}",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                video_id = data.get("video_id") or data.get("id") or data.get("task_id")
-                self._send_json(
-                    200,
-                    {
-                        "video_id": video_id,
-                        "task_id": data.get("task_id") or data.get("id") or video_id,
-                        "status": data.get("status") or "queued",
-                        "progress": data.get("progress", 0),
-                        "seconds": str(sec),
-                        "size": "720P",
-                        "aspect_ratio": payload.get("aspect_ratio", "16:9"),
-                        "mode": mode,
-                        "model": "agnes-video-2.5-flash",
-                    },
-                )
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")
-            self._send_json(e.code, {"error": f"Agnes Video API error ({e.code})", "details": err_body[:300]})
-        except Exception as e:
-            self._send_json(502, {"error": str(e)})
+            self._send_json(502, {"error": "Не удалось связаться с сервером генерации изображений."})
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -294,10 +167,6 @@ class AlorenLocalHandler(http.server.SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/image":
             self._handle_image(body)
-            return
-
-        if parsed.path == "/api/video":
-            self._handle_video_create(body)
             return
 
         if parsed.path not in ("/api/chat", "/v1/chat/completions"):
@@ -352,8 +221,8 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 if __name__ == "__main__":
-    has_nv = "OK" if load_env_key("NVIDIA_API_KEY") else "НЕ ЗАДАН (демо-режим)"
-    has_ag = "OK" if load_env_key("AGNES_API_KEY") else "НЕ ЗАДАН (демо-режим)"
-    print(f"Aloren запущен: http://{HOST}:{PORT} | NVIDIA_API_KEY: {has_nv} | AGNES_API_KEY: {has_ag}")
+    has_nv = "OK" if load_env_key("NVIDIA_API_KEY") else "НЕ ЗАДАН"
+    has_ag = "OK" if load_env_key("AGNES_API_KEY") else "НЕ ЗАДАН"
+    print(f"Aloren запущен: http://{HOST}:{PORT} | NVIDIA: {has_nv} | IMAGE: {has_ag}")
     with ThreadingHTTPServer((HOST, PORT), AlorenLocalHandler) as httpd:
         httpd.serve_forever()
