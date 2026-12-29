@@ -3075,3 +3075,56 @@ a.nav-item { text-decoration: none; }
 .settings-footer, .settings-footer-right { flex-wrap: wrap; }
 .account-photo img:not([hidden]) ~ svg{display:none}
 .account-photo:has(img:not([hidden])) svg { display: none; }
+
+/* Таблицы: слова не рвутся по буквам, широкая таблица листается вбок */
+.prose-table-wrap {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.prose table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.prose th, .prose td {
+  min-width: 56px;
+  max-width: 240px;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.prose th {
+  white-space: nowrap;
+}
+
+/* Телефоны: список моделей во всю ширину экрана, название модели в одну строку */
+@media (max-width: 640px) {
+  .model-popover {
+    position: fixed;
+    top: 56px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: calc(100vh - 72px);
+    max-height: calc(100dvh - 72px);
+  }
+
+  .model-selector {
+    white-space: nowrap;
+  }
+
+  .model-selector .model-version-tag {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 30vw;
+  }
+}
+
+@media (max-width: 400px) {
+  .model-selector { gap: 4px; padding: 6px; font-size: 14px; }
+  .model-selector .model-selector-logo { display: none; }
+  .model-selector .model-version-tag { font-size: 13px; }
+}
