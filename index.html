@@ -99,6 +99,8 @@
 
       <!-- Upgrade Plan Footer -->
       <div class="sidebar-footer">
+        <button class="side-action" id="authBtn" type="button" hidden>Войти</button>
+        <a class="side-action" href="https://boosty.to/zelmir/donate" target="_blank" rel="noopener noreferrer">♥ Поддержать проект</a>
         <button class="upgrade-card" id="openPlanBtn">
           <span class="upgrade-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
@@ -784,6 +786,23 @@
   <!-- Subtle Toast Notification -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <dialog class="auth-dialog" id="authDialog" aria-label="Вход в Aloren">
+    <button class="auth-x" id="authClose" type="button" aria-label="Закрыть">×</button>
+    <h2>Вход в Aloren</h2>
+    <button class="side-action" type="button" data-provider="google">Продолжить с Google</button>
+    <button class="side-action" type="button" data-provider="github">Продолжить с GitHub</button>
+    <button class="side-action" type="button" data-provider="discord">Продолжить с Discord</button>
+    <form id="authForm">
+      <input id="authEmail" type="email" placeholder="Почта" autocomplete="email" required>
+      <input id="authPassword" type="password" placeholder="Пароль (от 6 символов)" minlength="6" autocomplete="current-password" required>
+      <button class="side-action" type="submit">Войти</button>
+      <button class="side-action" type="button" id="authSignUp">Зарегистрироваться</button>
+    </form>
+    <p id="authMsg" role="status"></p>
+  </dialog>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script defer src="scripts/auth.js"></script>
   <script defer src="scripts/aloren-app.js"></script>
 </body>
 </html>
