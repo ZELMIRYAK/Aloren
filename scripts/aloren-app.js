@@ -671,7 +671,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
      ======================================================================== */
   const defaultState = {
     theme: 'light',
-    font: 'sans',
     model: 'radon',
     currentView: 'chat',
     activeChatId: null,
@@ -679,7 +678,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     tempMode: false,
     tempMessages: [],
     activeTools: [],
-    customInstructions: '',
     apiBaseUrl: '',
     apiKey: '',
     chats: createSeedChats(),
@@ -768,9 +766,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     try {
       const toPersist = {
         theme: state.theme,
-        font: state.font,
         model: state.model,
-        customInstructions: state.customInstructions,
         apiBaseUrl: state.apiBaseUrl,
         apiKey: state.apiKey,
         chats: sanitizeChatsForStorage(state.chats),
@@ -882,8 +878,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     searchResults: document.getElementById('searchResults'),
     settingsModal: document.getElementById('settingsModal'),
     settingsThemeTabs: document.getElementById('settingsThemeTabs'),
-    settingsFontTabs: document.getElementById('settingsFontTabs'),
-    customInstructionsInput: document.getElementById('customInstructionsInput'),
     apiBaseUrlInput: document.getElementById('apiBaseUrlInput'),
     apiKeyInput: document.getElementById('apiKeyInput'),
     settingsApiStatus: document.getElementById('settingsApiStatus'),
@@ -1188,17 +1182,13 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   /* ========================================================================
-     Theme, Typography & Model UI Sync
+     Theme & Model UI Sync
      ======================================================================== */
-  function applyThemeAndFont() {
+  function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
-    document.documentElement.setAttribute('data-font', state.font);
 
     el.settingsThemeTabs.querySelectorAll('.seg-tab').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.setTheme === state.theme);
-    });
-    el.settingsFontTabs.querySelectorAll('.seg-tab').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.setFont === state.font);
     });
   }
 
@@ -1797,9 +1787,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     ];
     if (persona) {
       sysParts.push(`Твоя специализация: ${persona.name}. ${persona.description}`);
-    }
-    if (state.customInstructions) {
-      sysParts.push(state.customInstructions);
     }
     if (webContext) {
       sysParts.push(
@@ -2567,10 +2554,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       setTimeout(() => el.globalSearchInput.focus(), 40);
     }
     if (id === 'settingsModal') {
-      el.customInstructionsInput.value = state.customInstructions || '';
       el.apiBaseUrlInput.value = state.apiBaseUrl || '';
       el.apiKeyInput.value = state.apiKey || '';
-      applyThemeAndFont();
+      applyTheme();
       applyModelUI();
     }
     if (id === 'allModelsModal') {
@@ -3192,18 +3178,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       const tab = e.target.closest('.seg-tab');
       if (!tab) return;
       state.theme = tab.dataset.setTheme;
-      applyThemeAndFont();
-    });
-
-    el.settingsFontTabs.addEventListener('click', (e) => {
-      const tab = e.target.closest('.seg-tab');
-      if (!tab) return;
-      state.font = tab.dataset.setFont;
-      applyThemeAndFont();
+      applyTheme();
     });
 
     el.saveSettingsBtn.addEventListener('click', () => {
-      state.customInstructions = el.customInstructionsInput.value.trim();
       state.apiBaseUrl = el.apiBaseUrlInput.value.trim();
       state.apiKey = el.apiKeyInput.value.trim();
       saveState();
@@ -3216,7 +3194,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
       state = { ...defaultState, chats: createSeedChats(), libraryImages: [...CURATED_IMAGES] };
-      applyThemeAndFont();
+      applyTheme();
       applyModelUI();
       startNewChat();
       closeModal('settingsModal');
@@ -3277,7 +3255,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (window.innerWidth <= 820) {
       el.appShell.classList.add('sidebar-collapsed');
     }
-    applyThemeAndFont();
+    applyTheme();
     applyModelUI();
     applyPersonaUI();
     renderSidebarHistory();
