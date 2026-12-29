@@ -111,6 +111,31 @@ async function callUpstreamImage(apiKey, upstreamPayload) {
   };
 }
 
+// Основной ключ идёт первым, за ним резервные из AGNES_BACKUP_KEYS
+// (через запятую, точку с запятой, пробел или с новой строки)
+function getApiKeys() {
+  const raw = `${process.env.AGNES_API_KEY || ''},${process.env.AGNES_BACKUP_KEYS || ''}`;
+  return [...new Set(raw.split(/[\s,;]+/).filter(Boolean))];
+}
+
+// Ошибки из-за самого запроса: другой ключ тут не поможет
+const NO_RETRY_STATUSES = new Set([400, 413, 422]);
+
+async function generateWithFallback(apiKeys, upstreamPayload) {
+  let result;
+  for (let i = 0; i < apiKeys.length; i++) {
+    try {
+      result = await callUpstreamImage(apiKeys[i], upstreamPayload);
+    } catch {
+      result = { ok: false, status: 502, error: 'Не удалось связаться с сервером генерации изображений.' };
+    }
+    if (result.ok || NO_RETRY_STATUSES.has(result.status)) break;
+    // Сам ключ в лог не пишем, только его порядковый номер
+    console.warn(`Agnes: ключ №${i + 1} из ${apiKeys.length} вернул ошибку ${result.status}`);
+  }
+  return result;
+}
+
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -123,8 +148,8 @@ export default async function handler(req) {
   const denied = await requireUser(req);
   if (denied) return denied;
 
-  const apiKey = (process.env.AGNES_API_KEY || '').trim();
-  if (!apiKey) {
+  const apiKeys = getApiKeys();
+  if (apiKeys.length === 0) {
     return jsonResponse(
       {
         error: 'Генерация изображений не настроена на сервере. Добавьте ключ в Vercel Environment Variables и выполните Redeploy.'
@@ -187,7 +212,7 @@ export default async function handler(req) {
         }, 4000);
 
         try {
-          const result = await callUpstreamImage(apiKey, upstreamPayload);
+          const result = await generateWithFallback(apiKeys, upstreamPayload);
           clearInterval(keepalive);
           if (result.ok) {
             send({ type: 'result', ...result.data });
@@ -221,7 +246,7 @@ export default async function handler(req) {
   }
 
   try {
-    const result = await callUpstreamImage(apiKey, upstreamPayload);
+    const result = await generateWithFallback(apiKeys, upstreamPayload);
     if (!result.ok) {
       return jsonResponse({ error: result.error }, result.status);
     }
