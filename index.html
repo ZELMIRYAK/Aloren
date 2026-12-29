@@ -99,8 +99,7 @@
 
       <!-- Upgrade Plan Footer -->
       <div class="sidebar-footer">
-        <button class="side-action" id="authBtn" type="button" hidden>Войти</button>
-        <a class="side-action" href="https://boosty.to/zelmir/donate" target="_blank" rel="noopener noreferrer">♥ Поддержать проект</a>
+        <a class="nav-item" href="https://boosty.to/zelmir/donate" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>Поддержать проект</span></a>
         <button class="upgrade-card" id="openPlanBtn">
           <span class="upgrade-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
@@ -675,12 +674,27 @@
       <div class="modal-head">
         <div>
           <h2>Настройки</h2>
-          <p>Оформление, типографика и подключение NVIDIA NIM API.</p>
+          <p>Оформление, типографика и аккаунт.</p>
         </div>
         <button class="icon-btn" data-close-modal="settingsModal" aria-label="Закрыть">×</button>
       </div>
 
       <div class="settings-body">
+        <div class="setting-block" id="accountBlock" hidden>
+          <span class="setting-label">Аккаунт</span>
+          <div class="account-card">
+            <span class="account-photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><img id="accountPhoto" alt="" hidden></span>
+            <span class="account-text"><strong id="accountName"></strong><span id="accountEmail"></span></span>
+          </div>
+          <div class="account-actions">
+            <button class="btn-secondary account-btn" id="profileBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span>Управлять аккаунтом</span></button>
+            <button class="btn-secondary account-btn" id="signOutBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Выйти</span></button>
+            <button class="btn-primary account-btn" id="signInBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg><span>Войти или зарегистрироваться</span></button>
+          </div>
+        </div>
+
+        <div class="setting-divider"></div>
+
         <div class="setting-row">
           <div class="setting-info">
             <strong>Тема оформления</strong>
@@ -708,6 +722,7 @@
           <textarea id="customInstructionsInput" class="settings-textarea" rows="2" placeholder="Например: отвечай кратко, структурированно и на русском языке..."></textarea>
         </div>
 
+        <div hidden>
         <div class="setting-divider"></div>
 
         <div class="setting-block">
@@ -732,6 +747,7 @@
               <input type="password" id="apiKeyInput" class="settings-input" placeholder="nvapi-..." autocomplete="off" />
             </div>
           </div>
+        </div>
         </div>
 
         <div class="settings-footer">
