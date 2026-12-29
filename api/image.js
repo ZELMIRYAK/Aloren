@@ -1,4 +1,5 @@
 import { requireUser } from './_auth.js';
+import { takeQuota } from './_limits.js';
 
 export const config = {
   runtime: 'edge'
@@ -191,6 +192,9 @@ export default async function handler(req) {
     upstreamPayload.ratio = requestedRatio;
   }
 
+  const quota = await takeQuota(req, 'image');
+  if (quota.denied) return quota.denied;
+
   // Stream SSE keepalives so 4K generation never hits Vercel Edge initial-response timeout
   if (body.stream === true) {
     const encoder = new TextEncoder();
@@ -217,10 +221,12 @@ export default async function handler(req) {
           if (result.ok) {
             send({ type: 'result', ...result.data });
           } else {
+            await quota.refund();
             send({ type: 'error', status: result.status, error: result.error });
           }
         } catch {
           clearInterval(keepalive);
+          await quota.refund();
           send({ type: 'error', status: 502, error: 'Не удалось связаться с сервером генерации изображений.' });
         } finally {
           if (!closed) {
@@ -248,10 +254,12 @@ export default async function handler(req) {
   try {
     const result = await generateWithFallback(apiKeys, upstreamPayload);
     if (!result.ok) {
+      await quota.refund();
       return jsonResponse({ error: result.error }, result.status);
     }
     return jsonResponse(result.data, 200);
   } catch {
+    await quota.refund();
     return jsonResponse({ error: 'Не удалось связаться с сервером генерации изображений.' }, 502);
   }
 }

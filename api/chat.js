@@ -1,4 +1,5 @@
 import { requireUser } from './_auth.js';
+import { takeQuota } from './_limits.js';
 
 export const config = {
   runtime: 'edge'
@@ -357,6 +358,17 @@ export default async function handler(req) {
 
   const denied = await requireUser(req);
   if (denied) return denied;
+
+  const quota = await takeQuota(req, 'chat');
+  if (quota.denied) return quota.denied;
+
+  const response = await answerChat(req);
+  // Неудачный запрос не расходует лимит
+  if (response.status >= 400) await quota.refund();
+  return response;
+}
+
+async function answerChat(req) {
 
   let body;
   try {
