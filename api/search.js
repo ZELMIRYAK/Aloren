@@ -1,3 +1,5 @@
+import { requireUser } from './_auth.js';
+
 export const config = {
   runtime: 'edge'
 };
@@ -94,6 +96,9 @@ export default async function handler(req) {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
+
+  const denied = await requireUser(req);
+  if (denied) return denied;
 
   const apiKey = (process.env.TINYFISH_API_KEY || '').trim();
   if (!apiKey) {

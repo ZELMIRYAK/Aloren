@@ -24,7 +24,10 @@ export default async function handler() {
       imageConfigured,
       searchConfigured,
       mediaConfigured: imageConfigured,
-      provider: 'aloren-cloud'
+      provider: 'aloren-cloud',
+      auth: process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY
+        ? { url: process.env.SUPABASE_URL.trim(), key: process.env.SUPABASE_ANON_KEY.trim() }
+        : null
     }),
     {
       status: 200,
