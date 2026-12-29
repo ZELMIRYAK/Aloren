@@ -1,6 +1,6 @@
 (() => {
   const nativeFetch = window.fetch.bind(window);
-  const button = () => document.getElementById('authBtn');
+  const $ = (id) => document.getElementById(id);
   let clerk = null;
 
   const load = (src, attrs = {}) => new Promise((resolve, reject) => {
@@ -23,15 +23,40 @@
       clerk = window.Clerk;
       await domReady;
       clerk.addListener(() => {
-        const email = clerk.user?.primaryEmailAddress?.emailAddress;
-        button().textContent = clerk.user ? `Выйти (${email || 'аккаунт'})` : 'Войти';
+        const user = clerk.user;
+        const email = user?.primaryEmailAddress?.emailAddress || '';
+        $('accountName').textContent = user ? user.fullName || user.username || 'Ваш аккаунт' : 'Вы не вошли';
+        $('accountEmail').textContent = user ? email : 'Войдите, чтобы пользоваться чатом';
+        $('accountPhoto').hidden = !user?.imageUrl;
+        if (user?.imageUrl) $('accountPhoto').src = user.imageUrl;
+        $('profileBtn').hidden = $('signOutBtn').hidden = !user;
+        $('signInBtn').hidden = !!user;
       });
-      button().onclick = () => (clerk.user ? clerk.signOut() : clerk.openSignIn());
-      button().hidden = false;
+      $('signInBtn').onclick = () => openClerk('openSignIn');
+      $('profileBtn').onclick = () => openClerk('openUserProfile');
+      $('signOutBtn').onclick = () => clerk.signOut();
+      $('accountBlock').hidden = false;
     } catch (e) {
       console.warn('Вход недоступен', e);
     }
   })();
+
+  // Окна Clerk берут цвета из текущей темы сайта
+  const look = () => {
+    const css = getComputedStyle(document.documentElement);
+    const v = (name) => css.getPropertyValue(name).trim();
+    return { appearance: { variables: {
+      colorPrimary: v('--text-primary'), colorPrimaryForeground: v('--text-inverse'),
+      colorBackground: v('--bg-elevated'), colorForeground: v('--text-primary'),
+      colorMutedForeground: v('--text-secondary'), colorInput: v('--bg-subtle'),
+      colorInputForeground: v('--text-primary'), colorNeutral: v('--text-primary'),
+      borderRadius: '10px'
+    } } };
+  };
+  const openClerk = (method) => {
+    document.querySelector('[data-close-modal="settingsModal"]').click();
+    clerk[method](look());
+  };
 
   // Добавляет токен только к запросам на свой же сервер
   window.fetch = async (input, init = {}) => {
@@ -44,7 +69,7 @@
     const token = await clerk?.session?.getToken();
     if (token) headers.set('Authorization', `Bearer ${token}`);
     const res = await nativeFetch(input, { ...init, headers });
-    if (res.status === 401 && clerk) clerk.openSignIn();
+    if (res.status === 401 && clerk) clerk.openSignIn(look());
     return res;
   };
 })();
