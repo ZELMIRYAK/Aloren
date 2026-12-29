@@ -78,10 +78,6 @@
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 
-[data-font="serif"] {
-  --font-response: var(--font-serif);
-}
-
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -887,12 +883,6 @@ button {
   line-height: 1.2;
 }
 
-[data-font="serif"] .welcome-title {
-  font-family: var(--font-serif);
-  font-size: clamp(30px, 3.6vw, 38px);
-  font-weight: 400;
-}
-
 .welcome-subtitle {
   margin: 8px 0 0;
   font-size: 14px;
@@ -1450,11 +1440,6 @@ button {
   color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;
-}
-
-[data-font="serif"] .prose {
-  font-size: 16.5px;
-  line-height: 1.72;
 }
 
 .prose p {
