@@ -799,7 +799,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     navAssistantsBtn: document.getElementById('navAssistantsBtn'),
     navStudioBtn: document.getElementById('navStudioBtn'),
     sidebarHistory: document.getElementById('sidebarHistory'),
-    openPlanBtn: document.getElementById('openPlanBtn'),
 
     modelSelectorBtn: document.getElementById('modelSelectorBtn'),
     modelPopover: document.getElementById('modelPopover'),
@@ -881,7 +880,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     searchModal: document.getElementById('searchModal'),
     globalSearchInput: document.getElementById('globalSearchInput'),
     searchResults: document.getElementById('searchResults'),
-    planModal: document.getElementById('planModal'),
     settingsModal: document.getElementById('settingsModal'),
     settingsThemeTabs: document.getElementById('settingsThemeTabs'),
     settingsFontTabs: document.getElementById('settingsFontTabs'),
@@ -1856,7 +1854,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       } catch {
         // Keep raw errMsg
       }
-      throw new Error(`HTTP ${res.status}${errMsg ? ' — ' + errMsg : ''}`);
+      throw new Error(res.status === 429 && errMsg ? errMsg : `HTTP ${res.status}${errMsg ? ' — ' + errMsg : ''}`);
     }
 
     const actualModel = res.headers.get('X-Aloren-Model');
@@ -2588,7 +2586,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   function closeAllModals() {
-    ['searchModal', 'planModal', 'settingsModal', 'lightboxModal', 'allModelsModal'].forEach(closeModal);
+    ['searchModal', 'settingsModal', 'lightboxModal', 'allModelsModal'].forEach(closeModal);
   }
 
   function renderAllModelsModal(query = '') {
@@ -2724,7 +2722,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     el.navLibraryBtn.addEventListener('click', () => switchView('library'));
     el.navAssistantsBtn.addEventListener('click', () => switchView('assistants'));
     el.navStudioBtn.addEventListener('click', () => switchView('studio'));
-    el.openPlanBtn.addEventListener('click', () => openModal('planModal'));
     el.openSettingsBtn.addEventListener('click', () => openModal('settingsModal'));
 
     el.sidebarHistory.addEventListener('click', (e) => {
@@ -3189,13 +3186,6 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       switchView('chat');
       renderSidebarHistory();
       renderChatMessages();
-    });
-
-    el.planModal.addEventListener('click', (e) => {
-      const btn = e.target.closest('.plan-select-btn');
-      if (!btn || btn.disabled) return;
-      closeModal('planModal');
-      showToast(`Выбран демо-тариф «${btn.dataset.plan}»`);
     });
 
     el.settingsThemeTabs.addEventListener('click', (e) => {
