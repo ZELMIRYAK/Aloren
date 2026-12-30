@@ -23,14 +23,12 @@ const NVIDIA_NATIVE_VISION_MODELS = new Set([
 
 const GOOGLE_MODELS = new Set([
   'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemma-4-31b-it'
+  'gemini-3.1-flash-lite'
 ]);
 
 const GOOGLE_FALLBACK_CHAINS = {
   'gemini-3.5-flash-lite': ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview'],
-  'gemini-3.1-flash-lite': ['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview'],
-  'gemma-4-31b-it': ['gemma-4-31b-it']
+  'gemini-3.1-flash-lite': ['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview']
 };
 
 const CORS_HEADERS = {
@@ -185,7 +183,7 @@ async function convertMessagesImagesToText(messages, nvidiaKey, googleKey) {
 }
 
 /* ==========================================================================
-   Google AI Studio Native Streaming (Gemini 3.5/3.1 Flash Lite & Gemma 4 31B)
+   Google AI Studio Native Streaming (Gemini 3.5/3.1 Flash Lite)
    Converts Gemini SSE -> OpenAI-compatible SSE so the client stays unified
    ========================================================================== */
 function buildGeminiBody(messages, temperature, maxTokens) {
@@ -386,7 +384,7 @@ async function answerChat(req) {
   const temperature = typeof body.temperature === 'number' ? Math.min(Math.max(body.temperature, 0), 1.5) : 0.7;
   const maxTokens = typeof body.max_tokens === 'number' ? Math.min(Math.max(body.max_tokens, 64), 8192) : 4096;
 
-  // Route Google AI Studio models (Gemini 3.5/3.1 Flash Lite & Gemma 4 31B)
+  // Route Google AI Studio models (Gemini 3.5/3.1 Flash Lite)
   if (GOOGLE_MODELS.has(requestedModel)) {
     return handleGoogleModel(requestedModel, messages, temperature, maxTokens);
   }
