@@ -14,13 +14,12 @@
 | **Aloren Nitrogen** | `poolside/laguna-xs-2.1` | NVIDIA NIM | Авто-описание фото |
 | **Aloren Lithium** | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | NVIDIA NIM | Нативное |
 | **Gemini 3.5 Flash Lite** | `gemini-3.5-flash-lite` *(авто-резерв: `gemini-3.1-flash-lite`)* | Google AI Studio | Нативное |
-| **Gemma 4 31B** | `gemma-4-31b-it` | Google AI Studio | Нативное |
 
 ## Переменные окружения в Vercel
 
 Откройте **Project Settings → Environment Variables** и добавьте:
 - `NVIDIA_API_KEY` — ключ NVIDIA NIM (`nvapi-...`)
-- `GEMINI_API_KEY` — ключ Google AI Studio (для Gemini 3.5/3.1 Flash Lite и Gemma 4 31B)
+- `GEMINI_API_KEY` — ключ Google AI Studio (для Gemini 3.5/3.1 Flash Lite)
 - `TINYFISH_API_KEY` — ключ TinyFish (`sk-tinyfish_...`, для поиска в интернете и чтения ссылок)
 - `AGNES_API_KEY` — ключ для генерации изображений 4K
 

@@ -30,7 +30,6 @@ IMAGE_RATIOS = {"1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2", "21:9"}
 GOOGLE_FALLBACKS = {
     "gemini-3.5-flash-lite": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview"],
     "gemini-3.1-flash-lite": ["gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview"],
-    "gemma-4-31b-it": ["gemma-4-31b-it"],
 }
 
 

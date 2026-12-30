@@ -184,14 +184,6 @@
                 <span class="check-icon" aria-hidden="true">✓</span>
               </button>
 
-              <button class="model-option" data-model="gemma-4-31b" role="option" aria-selected="false">
-                <div class="model-option-main">
-                  <div class="model-option-title">Gemma 4 31B <span class="badge-soft">Google</span></div>
-                  <div class="model-option-desc">Открытая модель 31B для текста, кода и изображений</div>
-                </div>
-                <span class="check-icon" aria-hidden="true">✓</span>
-              </button>
-
               <button class="all-models-trigger" id="openAllModelsBtn" type="button">
                 <span>All Models</span>
                 <span class="all-models-trigger-meta">Все модели и Coming Soon →</span>
@@ -221,7 +213,7 @@
 
           <!-- User Avatar / Settings -->
           <button class="avatar-btn" id="openSettingsBtn" title="Настройки и профиль" aria-label="Настройки и профиль">
-            <span>A</span>
+            <img class="avatar-current" src="assets/avatar-h.png" alt="">
           </button>
         </div>
       </header>
@@ -624,13 +616,27 @@
         <div class="setting-block" id="accountBlock" hidden>
           <span class="setting-label">Аккаунт</span>
           <div class="account-card">
-            <span class="account-photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><img id="accountPhoto" alt="" hidden></span>
+            <span class="account-photo"><img class="avatar-current" src="assets/avatar-h.png" alt=""><img id="accountPhoto" alt="" hidden></span>
             <span class="account-text"><strong id="accountName"></strong><span id="accountEmail"></span></span>
           </div>
           <div class="account-actions">
             <button class="btn-secondary account-btn" id="profileBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span>Управлять аккаунтом</span></button>
             <button class="btn-secondary account-btn" id="signOutBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Выйти</span></button>
             <button class="btn-primary account-btn" id="signInBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg><span>Войти или зарегистрироваться</span></button>
+          </div>
+        </div>
+
+        <div class="setting-divider"></div>
+
+        <div class="setting-block">
+          <span class="setting-label">Аватар</span>
+          <div class="avatar-picker" id="avatarPicker">
+            <button type="button" class="avatar-option" data-avatar="h" aria-label="Аватар H" aria-pressed="false"><img src="assets/avatar-h.png" alt=""></button>
+            <button type="button" class="avatar-option" data-avatar="he" aria-label="Аватар He" aria-pressed="false"><img src="assets/avatar-he.png" alt=""></button>
+            <button type="button" class="avatar-option" data-avatar="li" aria-label="Аватар Li" aria-pressed="false"><img src="assets/avatar-li.png" alt=""></button>
+            <button type="button" class="avatar-option" data-avatar="be" aria-label="Аватар Be" aria-pressed="false"><img src="assets/avatar-be.png" alt=""></button>
+            <button type="button" class="avatar-option" data-avatar="c" aria-label="Аватар C" aria-pressed="false"><img src="assets/avatar-c.png" alt=""></button>
+            <button type="button" class="avatar-option" data-avatar="al" aria-label="Аватар Al" aria-pressed="false"><img src="assets/avatar-al.png" alt=""></button>
           </div>
         </div>
 
