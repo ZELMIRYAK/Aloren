@@ -60,17 +60,6 @@
       badge: 'Google',
       speed: 8,
       thinks: false
-    },
-    'gemma-4-31b': {
-      label: 'Gemma',
-      version: '4 31B',
-      name: 'Gemma 4 31B',
-      provider: 'google',
-      apiModel: 'gemma-4-31b-it',
-      desc: 'Открытая модель Google 31B для текста, кода и изображений',
-      badge: 'Google',
-      speed: 12,
-      thinks: false
     }
   };
 
@@ -336,7 +325,6 @@
       <button class="on" onclick="pick(this, 'Универсальная модель для общения, анализа фото и генерации кода.')"><span><strong>Aloren Radon</strong><span class="sub">Основная</span></span><span>●</span></button>
       <button onclick="pick(this, 'Глубокий анализ и сложные задачи.')"><span><strong>Aloren Actinium</strong><span class="sub">Глубокий анализ</span></span><span>○</span></button>
       <button onclick="pick(this, 'Сверхбыстрая мультимодальная модель Google (авто-резерв 3.1 Flash Lite).')"><span><strong>Gemini 3.5 Flash Lite</strong><span class="sub">Google AI Studio</span></span><span>○</span></button>
-      <button onclick="pick(this, 'Открытая модель Google 31B для текста, кода и изображений.')"><span><strong>Gemma 4 31B</strong><span class="sub">Google AI Studio</span></span><span>○</span></button>
     </div>
     <div class="out" id="out">Универсальная модель для общения, анализа фото и генерации кода.</div>
   </div>
@@ -2050,7 +2038,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 - Добавить серверные ключи в **Project Settings → Environment Variables** и сделать **Redeploy**.
 
 ### Этап 2 · Проверка моделей и функций
-- Проверить чат (\`Radon\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`, \`Gemini 3.5 Flash Lite\`, \`Gemma 4 31B\`), веб-поиск и генерацию 4K-изображений.`
+- Проверить чат (\`Radon\`, \`Actinium\`, \`Nitrogen\`, \`Lithium\`, \`Gemini 3.5 Flash Lite\`), веб-поиск и генерацию 4K-изображений.`
       };
     }
 
@@ -3251,7 +3239,28 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     });
   }
 
+  // Аватар пользователя: хранится отдельно от чатов
+  function initAvatar() {
+    const picker = document.getElementById('avatarPicker');
+    const options = Array.from(picker.querySelectorAll('.avatar-option'));
+    const apply = (key) => {
+      const chosen = options.some(o => o.dataset.avatar === key) ? key : 'h';
+      document.querySelectorAll('.avatar-current').forEach(img => { img.src = `assets/avatar-${chosen}.png`; });
+      options.forEach(o => o.setAttribute('aria-pressed', String(o.dataset.avatar === chosen)));
+    };
+    let saved = null;
+    try { saved = localStorage.getItem('aloren_avatar'); } catch {}
+    apply(saved);
+    picker.addEventListener('click', (e) => {
+      const option = e.target.closest('.avatar-option');
+      if (!option) return;
+      apply(option.dataset.avatar);
+      try { localStorage.setItem('aloren_avatar', option.dataset.avatar); } catch {}
+    });
+  }
+
   function init() {
+    initAvatar();
     if (window.innerWidth <= 820) {
       el.appShell.classList.add('sidebar-collapsed');
     }

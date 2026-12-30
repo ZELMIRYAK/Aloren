@@ -27,8 +27,8 @@
         const email = user?.primaryEmailAddress?.emailAddress || '';
         $('accountName').textContent = user ? user.fullName || user.username || 'Ваш аккаунт' : 'Вы не вошли';
         $('accountEmail').textContent = user ? email : 'Войдите, чтобы пользоваться чатом';
-        $('accountPhoto').hidden = !user?.imageUrl;
-        if (user?.imageUrl) $('accountPhoto').src = user.imageUrl;
+        $('accountPhoto').hidden = !user?.hasImage;
+        if (user?.hasImage) $('accountPhoto').src = user.imageUrl;
         $('profileBtn').hidden = $('signOutBtn').hidden = !user;
         $('signInBtn').hidden = !!user;
       });
