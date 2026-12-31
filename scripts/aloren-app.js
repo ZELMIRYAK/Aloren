@@ -50,16 +50,6 @@
       speed: 11,
       thinks: true
     },
-    kalium: {
-      label: 'Aloren',
-      version: 'Kalium',
-      name: 'Aloren Kalium',
-      provider: 'openrouter',
-      apiModel: 'particle-ai/particle-1:free',
-      desc: 'Модель для кода и сложных задач, понимает изображения',
-      speed: 9,
-      thinks: true
-    },
     'gemini-flash-lite': {
       label: 'Gemini',
       version: '3.5 Flash Lite',
@@ -74,6 +64,7 @@
   };
 
   const COMING_SOON_MODELS = [
+    { name: 'Aloren Kalium', desc: 'Модель для кода и сложных задач' },
     { name: 'GPT-6.3 Astra', desc: 'Флагманская модель следующего поколения' },
     { name: 'Claude Sonnet 5.6', desc: 'Сбалансированная модель для кода и анализа' },
     { name: 'GPT-6.2 Astra', desc: 'Универсальная модель для сложных задач' },
@@ -2116,6 +2107,13 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
   }
 
+  // Технические подробности остаются только в консоли
+  function friendlyError(err, fallback = 'Извините, эта модель сейчас недоступна. Выберите другую или зайдите чуть позже.') {
+    if (/войдите/i.test(err.message)) return 'Войдите в аккаунт, чтобы продолжить.';
+    if (err instanceof TypeError) return 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+    return fallback;
+  }
+
   function hidePhotoTags(text) {
     return String(text || '').replace(/<<<\s*FILE[\s\S]*?(<<<\s*END\s*>*|$)/g, '').replace(/\[\[(photo|scheme):[^\]]*\]\]|\[\[[^\]\n]*$/g, '').trimEnd();
   }
@@ -2254,7 +2252,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         assistantMsg.files = data.files;
         assistantMsg.content = data.files.length ? 'Вот что нашлось:' : 'Подходящих файлов не нашлось. Попробуйте изменить запрос.';
       } catch (err) {
-        assistantMsg.content = `Не удалось найти файл: ${err.message}`;
+        console.error('Ошибка поиска файлов', err);
+        assistantMsg.content = friendlyError(err, 'Пока не получается найти файл. Попробуйте чуть позже.');
       }
       assistantMsg.streaming = false;
       saveState();
@@ -2295,7 +2294,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         } catch (err) {
           assistantMsg.generatingImage = false;
           if (err.name !== 'AbortError') {
-            assistantMsg.content = `> **Не удалось создать изображение**: ${err.message}`;
+            console.error('Ошибка изображения', err);
+            assistantMsg.content = `> ${friendlyError(err, 'Пока не получается создать изображение. Попробуйте чуть позже.')}`;
           }
         } finally {
           isStreaming = false;
@@ -2392,12 +2392,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       } catch (err) {
         assistantMsg.searchStatus = '';
         if (err.name !== 'AbortError') {
-          const isCors = err instanceof TypeError || /failed to fetch|networkerror/i.test(String(err.message));
-          if (isCors) {
-            assistantMsg.content += `\n\n> **Не удалось связаться с API.** Если вы тестируете локально, запустите \`python3 proxy.py\` и откройте \`http://127.0.0.1:8787\`.`;
-          } else {
-            assistantMsg.content += `\n\n> **Ошибка API (${escapeHtml(resolved.displayName)})**: ${err.message}`;
-          }
+          console.error('Ошибка модели', resolved.displayName, err);
+          assistantMsg.content += `${assistantMsg.content ? '\n\n' : ''}> ${friendlyError(err)}`;
         }
       } finally {
         isStreaming = false;
