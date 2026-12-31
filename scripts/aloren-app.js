@@ -674,6 +674,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   };
 
   let state = loadState();
+  let cloudHistoryReady = false;
+  let cloudHistorySyncing = false;
+  let cloudHistoryDirty = false;
+  let cloudHistoryTimer = null;
   let pendingAttachments = [];
   let mediaRatio = 'auto';
   let studioStyle = 'none';
@@ -753,6 +757,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
   function saveState() {
     try {
+      const active = state.chats.find(chat => chat.id === state.activeChatId);
+      if (active) active.updatedAt = Date.now();
       const toPersist = {
         theme: state.theme,
         model: state.model,
@@ -762,9 +768,70 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         libraryImages: state.libraryImages.slice(0, 60)
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist));
+      scheduleCloudHistorySync();
     } catch {
       // Ignore storage quota errors
     }
+  }
+
+  function scheduleCloudHistorySync() {
+    if (!cloudHistoryReady) return;
+    cloudHistoryDirty = true;
+    clearTimeout(cloudHistoryTimer);
+    cloudHistoryTimer = setTimeout(() => pushCloudHistory(), 1200);
+  }
+
+  async function pushCloudHistory() {
+    if (!cloudHistoryReady) return;
+    if (cloudHistorySyncing) {
+      cloudHistoryDirty = true;
+      return;
+    }
+    cloudHistoryDirty = false;
+    cloudHistorySyncing = true;
+    try {
+      const response = await fetch('/api/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chats: sanitizeChatsForStorage(state.chats).slice(0, 100) })
+      });
+      if (!response.ok) throw new Error('cloud history save failed');
+    } catch (error) {
+      console.warn('Облачная история не сохранена:', error);
+    } finally {
+      cloudHistorySyncing = false;
+      if (cloudHistoryDirty) scheduleCloudHistorySync();
+    }
+  }
+
+  async function syncCloudHistory() {
+    if (cloudHistorySyncing) return;
+    cloudHistorySyncing = true;
+    try {
+      const response = await fetch('/api/history', { cache: 'no-store' });
+      if (!response.ok) throw new Error('cloud history load failed');
+      const payload = await response.json();
+      const cloudChats = Array.isArray(payload.chats) ? payload.chats : [];
+      const merged = new Map(cloudChats.filter(chat => chat?.id).map(chat => [chat.id, chat]));
+      for (const localChat of state.chats) {
+        if (!localChat?.id) continue;
+        const remoteChat = merged.get(localChat.id);
+        if (!remoteChat || Number(localChat.updatedAt || 0) > Number(remoteChat.updatedAt || 0)) {
+          merged.set(localChat.id, localChat);
+        }
+      }
+      state.chats = [...merged.values()].slice(0, 100);
+      cloudHistoryReady = true;
+      renderSidebarHistory();
+      renderChatMessages();
+      saveState();
+    } catch (error) {
+      cloudHistoryReady = false;
+      console.warn('Облачная история недоступна:', error);
+    } finally {
+      cloudHistorySyncing = false;
+    }
+    if (cloudHistoryReady) scheduleCloudHistorySync();
   }
 
   /* ========================================================================
@@ -3371,6 +3438,13 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     renderChatMessages();
     bindEvents();
     probeServerApiStatus();
+    window.addEventListener('aloren-auth-change', (event) => {
+      if (event.detail?.signedIn) syncCloudHistory();
+      else cloudHistoryReady = false;
+    });
+    Promise.resolve(window.AlorenAuthReady).then(() => {
+      if (window.Clerk?.user) syncCloudHistory();
+    }).catch(() => {});
   }
 
   init();

@@ -31,6 +31,7 @@
         if (user?.hasImage) $('accountPhoto').src = user.imageUrl;
         $('profileBtn').hidden = $('signOutBtn').hidden = !user;
         $('signInBtn').hidden = !!user;
+        window.dispatchEvent(new CustomEvent('aloren-auth-change', { detail: { signedIn: !!user } }));
       });
       $('signInBtn').onclick = () => openClerk('openSignIn');
       $('profileBtn').onclick = () => openClerk('openUserProfile');
@@ -40,6 +41,7 @@
       console.warn('Вход недоступен', e);
     }
   })();
+  window.AlorenAuthReady = ready;
 
   // Окна Clerk берут цвета из текущей темы сайта
   const look = () => {
@@ -61,7 +63,7 @@
   // Добавляет токен только к запросам на свой же сервер
   window.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
-    if (url.origin !== location.origin || !/\/api\/(chat|image|search|files)/.test(url.pathname)) {
+    if (url.origin !== location.origin || !/\/api\/(chat|image|search|files|history)/.test(url.pathname)) {
       return nativeFetch(input, init);
     }
     await ready;
