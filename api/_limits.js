@@ -46,14 +46,10 @@ async function rpc(name, args, authorization) {
 export async function takeQuota(req, kind) {
   const noop = { denied: null, refund: async () => {} };
   const userId = getUserId(req);
+  // Quota storage is optional and must not take down an authenticated chat session.
   if (!userId) {
-    return {
-      ...noop,
-      denied: new Response(JSON.stringify({ error: 'Не удалось проверить лимит. Повторите попытку после входа.' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
-      })
-    };
+    console.warn('Лимиты: не удалось прочитать sub из проверенного Clerk JWT; пропускаем проверку лимита');
+    return noop;
   }
 
   const args = { p_user: userId, p_kind: kind };
@@ -68,14 +64,11 @@ export async function takeQuota(req, kind) {
       })
     };
   }
+  // If Supabase rejects the Clerk JWT (e.g. Third-Party Auth is not configured),
+  // keep chat available. Clerk authentication is still enforced by requireUser().
   if (allowed !== true) {
-    return {
-      ...noop,
-      denied: new Response(JSON.stringify({ error: 'Сервис проверки лимитов временно недоступен. Попробуйте позже.' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
-      })
-    };
+    console.warn('Лимиты: Supabase недоступен для проверки квоты; продолжаем без квоты');
+    return noop;
   }
   return { denied: null, refund: async () => { await rpc('refund_quota', args, authorization); } };
 }
