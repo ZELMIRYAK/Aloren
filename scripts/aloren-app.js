@@ -1418,8 +1418,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
     const filesHtml = (msg.files || []).map((f) => `<div class="found-file">
         ${f.kind === 'image' ? `<img src="${escapeHtml(f.url)}" alt="" loading="lazy" />` : `<div>📄 ${escapeHtml(f.name)}</div>`}
-        <button type="button" class="inline-link" data-file-url="${escapeHtml(f.url)}" data-file-ping="${escapeHtml(f.ping || '')}" data-file-name="${escapeHtml(f.name)}">Скачать</button>
-        <small>${f.author ? `Фото: <a href="${escapeHtml(f.authorUrl)}" target="_blank" rel="noopener">${escapeHtml(f.author)}</a> · ` : ''}Источник: <a href="${escapeHtml(f.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(f.source)}</a></small>
+        <button type="button" class="file-btn" data-file-url="${escapeHtml(f.url)}" data-file-ping="${escapeHtml(f.ping || '')}" data-file-name="${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Скачать</button>
+        <small>${f.author ? `Фото: <a href="${escapeHtml(f.authorUrl)}" target="_blank" rel="noopener">${escapeHtml(f.author)}</a>` : `Источник: <a href="${escapeHtml(f.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(f.source)}</a>`}</small>
       </div>`).join('');
 
     const imageHtml = msg.image
@@ -1476,7 +1476,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ${msg.model ? `<div class="assistant-meta-line"><span title="${escapeHtml(msg.resolvedApiModel || '')}">${escapeHtml(msg.model)}</span></div>` : ''}
       ${searchStatusHtml}
       ${thinkingHtml}
-      <div class="prose">${renderMarkdown(msg.content)}${cursorHtml}</div>
+      <div class="prose">${renderMarkdown(hidePhotoTags(msg.content))}${cursorHtml}</div>
       <div class="assistant-media-slot">${shimmerHtml}${imageHtml}
       ${filesHtml}${artifactHtml}${sourcesHtml}</div>
       ${msg.streaming ? '' : `
@@ -1592,7 +1592,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     const proseEl = body.querySelector('.prose');
     if (proseEl) {
       const cursor = msg.streaming && !msg.generatingImage && !msg.searchStatus ? '<span class="typing-cursor"></span>' : '';
-      proseEl.innerHTML = renderMarkdown(msg.content) + cursor;
+      proseEl.innerHTML = renderMarkdown(hidePhotoTags(msg.content)) + cursor;
     }
 
     // 3. Update media slot if generating image changed
@@ -1783,6 +1783,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (persona) {
       sysParts.push(`Твоя специализация: ${persona.name}. ${persona.description}`);
     }
+    sysParts.push('Если картинка действительно помогает объяснить ответ, добавь в самом конце отдельной строкой метку [[scheme:запрос на английском]] для схем, таблиц, карт и диаграмм (например [[scheme:periodic table of elements russian]]) или [[photo:запрос на английском]] для фотографии предмета или места. Не больше двух меток. В приветствиях, коде и коротких ответах метки не нужны. Не пиши про сами метки.');
     if (webContext) {
       sysParts.push(
         `Ниже приведены актуальные данные, полученные из интернета по запросу пользователя. Опирайся на них в ответе, не выдумывай факты и при необходимости добавляй ссылки в формате [Название](URL).\n\n${webContext}`
@@ -2103,6 +2104,24 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
   }
 
+  function hidePhotoTags(text) {
+    return String(text || '').replace(/\[\[(photo|scheme):[^\]]*\]\]|\[\[[^\]\n]*$/g, '').trimEnd();
+  }
+
+  async function attachAutoPhotos(msg) {
+    const tags = [...String(msg.content || '').matchAll(/\[\[(photo|scheme):([^\]]+)\]\]/g)].slice(0, 2);
+    if (!tags.length) return;
+    msg.content = hidePhotoTags(msg.content);
+    for (const [, kind, query] of tags) {
+      try {
+        const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: kind === 'photo' ? 'image' : 'scheme', query }) });
+        if (res.ok) msg.files = [...(msg.files || []), ...(await res.json()).files.slice(0, 1)];
+      } catch {
+        // без картинки ответ остаётся полным
+      }
+    }
+  }
+
   function detectFileSearch(text) {
     if (!/(найди|найти|отправь|скинь|пришли|скачай)/i.test(text)) return null;
     if (/(картинк|фото|изображени)/i.test(text)) return 'image';
@@ -2334,6 +2353,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         await callChatApi(targetMessages.slice(0, -1), resolved, assistantMsg, () => {
           scheduleStreamRender(assistantMsg);
         }, webContext);
+        await attachAutoPhotos(assistantMsg);
         const liveHtmlArtifact = extractHtmlArtifactFromMarkdown(assistantMsg.content);
         if (liveHtmlArtifact) {
           assistantMsg.artifact = liveHtmlArtifact;
