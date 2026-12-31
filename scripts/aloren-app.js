@@ -2212,7 +2212,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       }
       assistantMsg.streaming = false;
       saveState();
+      isStreaming = false;
       finalizeAssistantMessage(assistantMsg);
+      updateSendButtonState();
       return;
     }
     scrollToBottom(true);
