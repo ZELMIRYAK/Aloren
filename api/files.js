@@ -23,7 +23,7 @@ function safeUrl(raw) {
 async function download(raw) {
   let url = safeUrl(raw);
   for (let i = 0; url && i < 4; i++) {
-    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    const res = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': 'Aloren/1.0 (https://aloren.ru)' }, signal: AbortSignal.timeout(15000) });
     const next = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && next) { url = safeUrl(new URL(next, url).href); continue; }
     const type = res.headers.get('content-type') || 'application/octet-stream';
@@ -58,6 +58,23 @@ export default async function handler(req) {
     }
     const q = String(query || '').slice(0, 200).trim();
     if (!q) return json({ error: 'Пустой запрос' }, 400);
+
+    if (type === 'scheme') {
+      // Схемы и таблицы берём из Wikimedia Commons: ключ не нужен
+      const params = new URLSearchParams({ action: 'query', format: 'json', generator: 'search', gsrnamespace: '6', gsrlimit: '1', gsrsearch: `filetype:bitmap|drawing ${q}`, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '1280' });
+      const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, { headers: { 'User-Agent': 'Aloren/1.0 (https://aloren.ru)' } });
+      if (!res.ok) return json({ error: `Wikimedia: ${res.status}` }, 502);
+      const pages = Object.values((await res.json()).query?.pages || {});
+      return json({ files: pages.map((p) => {
+        const i = p.imageinfo[0];
+        const meta = i.extmetadata || {};
+        const author = String(meta.Artist?.value || 'Wikimedia Commons').replace(/<[^>]*>/g, '').trim().slice(0, 60);
+        const license = meta.LicenseShortName?.value;
+        const url = i.thumburl || i.url;
+        return { kind: 'image', url, name: decodeURIComponent(new URL(url).pathname.split('/').pop()),
+          author: license ? `${author} (${license})` : author, authorUrl: i.descriptionurl };
+      }) });
+    }
 
     if (type === 'image') {
       if (!unsplash) return json({ error: 'Не задан UNSPLASH_ACCESS_KEY' }, 500);
