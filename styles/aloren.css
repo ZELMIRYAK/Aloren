@@ -3121,3 +3121,7 @@ a.nav-item { text-decoration: none; }
 .found-file{margin:10px 0;max-width:420px}
 .found-file img{width:100%;border-radius:12px;display:block}
 .found-file small{display:block;opacity:.7}
+
+.file-btn{display:inline-flex;align-items:center;gap:8px;margin:10px 0 6px;padding:9px 18px;border:1px solid rgba(128,128,128,.28);border-radius:999px;background:rgba(128,128,128,.08);color:inherit;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.file-btn:hover{background:rgba(128,128,128,.18)}
+.file-btn:disabled{opacity:.5}
