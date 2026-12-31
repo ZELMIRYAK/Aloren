@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://aloren.ai/sitemap.xml
+Sitemap: https://aloren.ru/sitemap.xml
