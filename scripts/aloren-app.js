@@ -1416,6 +1416,12 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
     const shimmerHtml = msg.generatingImage ? renderImageLoadingHtml() : '';
 
+    const filesHtml = (msg.files || []).map((f) => `<div class="found-file">
+        ${f.kind === 'image' ? `<img src="${escapeHtml(f.url)}" alt="" loading="lazy" />` : `<div>📄 ${escapeHtml(f.name)}</div>`}
+        <button type="button" class="inline-link" data-file-url="${escapeHtml(f.url)}" data-file-ping="${escapeHtml(f.ping || '')}" data-file-name="${escapeHtml(f.name)}">Скачать</button>
+        <small>${f.author ? `Фото: <a href="${escapeHtml(f.authorUrl)}" target="_blank" rel="noopener">${escapeHtml(f.author)}</a> · ` : ''}Источник: <a href="${escapeHtml(f.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(f.source)}</a></small>
+      </div>`).join('');
+
     const imageHtml = msg.image
       ? `<div class="gen-image-card">
           <div class="gen-image-wrap" data-open-lightbox="${escapeHtml(msg.image.id)}">
@@ -1471,7 +1477,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ${searchStatusHtml}
       ${thinkingHtml}
       <div class="prose">${renderMarkdown(msg.content)}${cursorHtml}</div>
-      <div class="assistant-media-slot">${shimmerHtml}${imageHtml}${artifactHtml}${sourcesHtml}</div>
+      <div class="assistant-media-slot">${shimmerHtml}${imageHtml}
+      ${filesHtml}${artifactHtml}${sourcesHtml}</div>
       ${msg.streaming ? '' : `
         <div class="message-actions">
           <button class="msg-action-btn" data-action="copy" data-msg-idx="${idx}" title="Копировать ответ" aria-label="Копировать">
@@ -2096,6 +2103,31 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
   }
 
+  function detectFileSearch(text) {
+    if (!/(найди|найти|отправь|скинь|пришли|скачай)/i.test(text)) return null;
+    if (/(картинк|фото|изображени)/i.test(text)) return 'image';
+    return /(файл|документ|pdf|txt|docx|xlsx|pptx|csv)/i.test(text) ? 'doc' : null;
+  }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-file-url]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const { fileUrl, filePing, fileName } = btn.dataset;
+      const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'download', url: fileUrl, ping: filePing }) });
+      if (!res.ok) throw new Error();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await res.blob());
+      link.download = fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch {
+      btn.textContent = 'Не удалось, откройте источник';
+    }
+    btn.disabled = false;
+  });
+
   async function sendMessage(overrideText = null, overrideOptions = null) {
     if (isStreaming) {
       stopStreaming();
@@ -2165,6 +2197,24 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     // Append ONLY the 2 new rows instead of rebuilding the entire chat DOM
     appendMessageRow(userMsg, targetMessages.length - 2);
     appendMessageRow(assistantMsg, targetMessages.length - 1);
+
+    const fileType = attachmentsCopy.length ? null : detectFileSearch(text);
+    if (fileType) {
+      try {
+        const query = text.replace(/(найди|найти|отправь|скинь|пришли|скачай|мне|пожалуйста|картинк\S*|фото\S*|изображени\S*|файл\S*|документ\S*)(?=\s|[,.!?]|$)/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.]*(и\s+)*(с|со|про)?\s+/i, '').trim() || text;
+        const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: fileType, query }) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.status);
+        assistantMsg.files = data.files;
+        assistantMsg.content = data.files.length ? 'Вот что нашлось:' : 'Подходящих файлов не нашлось. Попробуйте изменить запрос.';
+      } catch (err) {
+        assistantMsg.content = `Не удалось найти файл: ${err.message}`;
+      }
+      assistantMsg.streaming = false;
+      saveState();
+      finalizeAssistantMessage(assistantMsg);
+      return;
+    }
     scrollToBottom(true);
     updateSendButtonState();
 
