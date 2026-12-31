@@ -1,6 +1,6 @@
 // Сборка файлов из ответа ИИ прямо в браузере
 (() => {
-  const BLOCK = /<<<FILE:\s*([^>\n]+?)\s*>>>\n?([\s\S]*?)(?:\n?<<<END>>>|$)/g;
+  const BLOCK = /(?:```[\w-]*\n)?<<<\s*FILE\s*:\s*([^>\n]+?)\s*>{0,3}[ \t]*(?:\n|$)([\s\S]*?)(?:\n?<<<\s*END\s*>{0,3}(?:\n```)?|$)/g;
   const BANNED = /\.(exe|msi|bat|cmd|scr|com|vbs|ps1|apk|jar|lnk)$/i;
   const CDN = 'https://cdn.jsdelivr.net/npm/';
   const loaded = {};
@@ -51,6 +51,10 @@
 
   // Несколько блоков вида архив.zip/путь объединяются в один архив
   function extract(msg) {
+    // Некоторые модели пишут файл в рассуждениях, а ответ оставляют пустым
+    if (!String(msg.content || '').trim() && /<<<\s*FILE/.test(msg.thinking || '')) {
+      msg.content = msg.thinking.slice(msg.thinking.search(/<<<\s*FILE/));
+    }
     const out = new Map();
     for (const [, raw, text] of String(msg.content || '').matchAll(BLOCK)) {
       const path = raw.replace(/\\/g, '/').replace(/\.rar(?=\/|$)/i, '.zip');
@@ -86,7 +90,11 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
 
-  const prompt = 'Только если пользователь просит файл, выведи его содержимое так: строка <<<FILE:имя.расширение>>>, затем содержимое, затем строка <<<END>>>. Без тройных кавычек вокруг. Доступны текстовые форматы (txt, md, csv, json, html, код), docx и pdf (обычный текст, заголовки с #), xlsx (CSV), pptx (слайды разделены строкой ---, первая строка слайда это заголовок). Для архива пиши имя как архив.zip/файл.txt, по блоку на каждый файл. RAR создать нельзя: предложи ZIP и скажи об этом.';
+  const prompt = 'Если пользователь просит файл или презентацию файлом, сразу выведи сам файл целиком в этом же ответе: не обещай сделать позже и не ссылайся на прошлые ответы. Выведи его содержимое так: строка <<<FILE:имя.расширение>>>, затем содержимое, затем строка <<<END>>>. Без тройных кавычек вокруг. Доступны текстовые форматы (txt, md, csv, json, html, код), docx и pdf (обычный текст, заголовки с #), xlsx (CSV), pptx (слайды разделены строкой ---, первая строка слайда это заголовок). Для архива пиши имя как архив.zip/файл.txt, по блоку на каждый файл. RAR создать нельзя: предложи ZIP и скажи об этом.';
 
-  window.AlorenGen = { extract, html, save, prompt };
+  // Возвращает блоки файлов в историю, чтобы модель помнила, что уже отправила
+  const history = (m) => [m.content, ...(m.docs || []).flatMap((d) => d.parts.map((p) =>
+    `<<<FILE:${/\.zip$/i.test(d.name) ? `${d.name}/` : ''}${p.name}>>>\n${p.text}\n<<<END>>>`))].join('\n');
+
+  window.AlorenGen = { extract, html, save, prompt, history };
 })();

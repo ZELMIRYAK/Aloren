@@ -50,6 +50,16 @@
       speed: 11,
       thinks: true
     },
+    kalium: {
+      label: 'Aloren',
+      version: 'Kalium',
+      name: 'Aloren Kalium',
+      provider: 'openrouter',
+      apiModel: 'particle-ai/particle-1:free',
+      desc: 'Модель для кода и сложных задач, понимает изображения',
+      speed: 9,
+      thinks: true
+    },
     'gemini-flash-lite': {
       label: 'Gemini',
       version: '3.5 Flash Lite',
@@ -1769,7 +1779,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
      Live Chat API Caller (NVIDIA NIM + Google AI Studio + Universal Vision)
      ======================================================================== */
   async function callChatApi(messagesHistory, resolvedModel, assistantMsg, onUpdate, webContext = '') {
-    const customKey = resolvedModel.provider === 'google' ? '' : getCustomApiKey();
+    const customKey = ['google', 'openrouter'].includes(resolvedModel.provider) ? '' : getCustomApiKey();
     const endpoint = resolvedModel.provider === 'google'
       ? ((window.ALOREN_CONFIG && window.ALOREN_CONFIG.chatEndpoint) || '/api/chat')
       : getChatEndpoint();
@@ -1795,7 +1805,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     const useServerProxy = endpoint.startsWith('/') || endpoint.includes('/api/chat');
     messagesHistory.forEach(m => {
       if (m.role === 'user' || m.role === 'assistant') {
-        const entry = { role: m.role, content: m.content };
+        const entry = { role: m.role, content: m.role === 'assistant' ? window.AlorenGen.history(m) : m.content };
         if (m.role === 'user' && useServerProxy && Array.isArray(m.attachments)) {
           const imgs = m.attachments
             .filter(a => a && a.isImage && (a.dataUrl || a.url))
@@ -1823,7 +1833,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         model: resolvedModel.apiModel,
         messages: payloadMessages,
         temperature: 0.7,
-        max_tokens: 4096,
+        max_tokens: 8192,
         stream: true
       }),
       signal: streamAbortController.signal
@@ -1867,8 +1877,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
           const delta = json.choices?.[0]?.delta;
           if (!delta) continue;
 
-          if (delta.reasoning_content) {
-            assistantMsg.thinking = (assistantMsg.thinking || '') + delta.reasoning_content;
+          const reasoning = delta.reasoning_content || delta.reasoning;
+          if (reasoning) {
+            assistantMsg.thinking = (assistantMsg.thinking || '') + reasoning;
             onUpdate();
           }
           if (delta.content) {
@@ -2106,7 +2117,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   function hidePhotoTags(text) {
-    return String(text || '').replace(/<<<FILE:[\s\S]*?(<<<END>>>|$)/g, '').replace(/\[\[(photo|scheme):[^\]]*\]\]|\[\[[^\]\n]*$/g, '').trimEnd();
+    return String(text || '').replace(/<<<\s*FILE[\s\S]*?(<<<\s*END\s*>*|$)/g, '').replace(/\[\[(photo|scheme):[^\]]*\]\]|\[\[[^\]\n]*$/g, '').trimEnd();
   }
 
   async function attachAutoPhotos(msg) {
@@ -2371,6 +2382,9 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         }, webContext);
         window.AlorenGen.extract(assistantMsg);
         await attachAutoPhotos(assistantMsg);
+        if (!assistantMsg.content.trim() && !assistantMsg.files?.length) {
+          assistantMsg.content = 'Модель вернула пустой ответ. Повторите запрос или выберите другую модель.';
+        }
         const liveHtmlArtifact = extractHtmlArtifactFromMarkdown(assistantMsg.content);
         if (liveHtmlArtifact) {
           assistantMsg.artifact = liveHtmlArtifact;
