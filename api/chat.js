@@ -366,6 +366,41 @@ export default async function handler(req) {
   return response;
 }
 
+async function handleOpenRouter(model, messages, temperature, maxTokens) {
+  const keys = [process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_BACKUP_KEY]
+    .map((k) => (k || '').trim()).filter(Boolean);
+  if (!keys.length) return jsonResponse({ error: 'OPENROUTER_API_KEY не задан в Vercel' }, 503);
+  const body = JSON.stringify({
+    model,
+    temperature,
+    max_tokens: maxTokens,
+    stream: true,
+    messages: messages.map((m) => (m.role === 'user' && m.images.length
+      ? { role: 'user', content: [{ type: 'text', text: m.content || 'Опиши изображение.' }, ...m.images.map((url) => ({ type: 'image_url', image_url: { url } }))] }
+      : { role: m.role, content: m.content }))
+  });
+  let status = 502;
+  let details = '';
+  // Если первый ключ исчерпан или не работает, пробуем второй
+  for (const key of keys) {
+    try {
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, 'HTTP-Referer': 'https://aloren.ru', 'X-Title': 'Aloren' },
+        body
+      });
+      if (res.ok) {
+        return new Response(res.body, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Aloren-Model': model, ...CORS_HEADERS } });
+      }
+      status = res.status;
+      details = await res.text().catch(() => '');
+    } catch (err) {
+      details = err.message;
+    }
+  }
+  return jsonResponse({ error: `OpenRouter API error (${status})`, details: details.slice(0, 300), model }, status);
+}
+
 async function answerChat(req) {
 
   let body;
@@ -387,6 +422,10 @@ async function answerChat(req) {
   // Route Google AI Studio models (Gemini 3.5/3.1 Flash Lite)
   if (GOOGLE_MODELS.has(requestedModel)) {
     return handleGoogleModel(requestedModel, messages, temperature, maxTokens);
+  }
+
+  if (requestedModel === 'particle-ai/particle-1:free') {
+    return handleOpenRouter(requestedModel, messages, temperature, maxTokens);
   }
 
   // Route NVIDIA NIM models
