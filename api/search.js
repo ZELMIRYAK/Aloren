@@ -1,4 +1,5 @@
 import { requireUser } from './_auth.js';
+import { takeQuota } from './_limits.js';
 
 export const config = {
   runtime: 'edge'
@@ -123,6 +124,9 @@ export default async function handler(req) {
   if (!query && directUrls.length === 0) {
     return jsonResponse({ error: 'query or urls is required' }, 400);
   }
+
+  const quota = await takeQuota(req, 'search');
+  if (quota.denied) return quota.denied;
 
   const sources = [];
   const contextBlocks = [];

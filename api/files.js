@@ -1,4 +1,5 @@
 import { requireUser } from './_auth.js';
+import { takeQuota } from './_limits.js';
 
 export const config = { runtime: 'edge' };
 
@@ -46,6 +47,8 @@ export default async function handler(req) {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const denied = await requireUser(req);
   if (denied) return denied;
+  const quota = await takeQuota(req, 'file');
+  if (quota.denied) return quota.denied;
   try {
     const { type, query, url, ping } = await req.json();
     const unsplash = (process.env.UNSPLASH_ACCESS_KEY || '').trim();

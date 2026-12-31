@@ -29,7 +29,12 @@ async function isValid(token, host, origin) {
 
 export async function requireUser(req) {
   const publishable = (process.env.CLERK_PUBLISHABLE_KEY || '').trim();
-  if (!publishable) return null;
+  if (!publishable) {
+    return new Response(JSON.stringify({ error: 'Авторизация временно недоступна на сервере.' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
+  }
 
   const auth = req.headers.get('authorization') || '';
   if (auth.startsWith('Bearer ')) {
