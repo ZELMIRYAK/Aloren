@@ -1478,7 +1478,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       ${thinkingHtml}
       <div class="prose">${renderMarkdown(hidePhotoTags(msg.content))}${cursorHtml}</div>
       <div class="assistant-media-slot">${shimmerHtml}${imageHtml}
-      ${filesHtml}${artifactHtml}${sourcesHtml}</div>
+      ${filesHtml}${window.AlorenGen.html(msg)}${artifactHtml}${sourcesHtml}</div>
       ${msg.streaming ? '' : `
         <div class="message-actions">
           <button class="msg-action-btn" data-action="copy" data-msg-idx="${idx}" title="Копировать ответ" aria-label="Копировать">
@@ -1784,6 +1784,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       sysParts.push(`Твоя специализация: ${persona.name}. ${persona.description}`);
     }
     sysParts.push('Если картинка действительно помогает объяснить ответ, добавь в самом конце отдельной строкой метку [[scheme:запрос на английском]] для схем, таблиц, карт и диаграмм (например [[scheme:periodic table of elements russian]]) или [[photo:запрос на английском]] для фотографии предмета или места. Не больше двух меток. В приветствиях, коде и коротких ответах метки не нужны. Не пиши про сами метки.');
+    sysParts.push(window.AlorenGen.prompt);
     if (webContext) {
       sysParts.push(
         `Ниже приведены актуальные данные, полученные из интернета по запросу пользователя. Опирайся на них в ответе, не выдумывай факты и при необходимости добавляй ссылки в формате [Название](URL).\n\n${webContext}`
@@ -2105,7 +2106,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   }
 
   function hidePhotoTags(text) {
-    return String(text || '').replace(/\[\[(photo|scheme):[^\]]*\]\]|\[\[[^\]\n]*$/g, '').trimEnd();
+    return String(text || '').replace(/<<<FILE:[\s\S]*?(<<<END>>>|$)/g, '').replace(/\[\[(photo|scheme):[^\]]*\]\]|\[\[[^\]\n]*$/g, '').trimEnd();
   }
 
   async function attachAutoPhotos(msg) {
@@ -2125,8 +2126,23 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
   function detectFileSearch(text) {
     if (!/(найди|найти|отправь|скинь|пришли|скачай)/i.test(text)) return null;
     if (/(картинк|фото|изображени)/i.test(text)) return 'image';
-    return /(файл|документ|pdf|txt|docx|xlsx|pptx|csv)/i.test(text) ? 'doc' : null;
+    return /(найди|найти|скачай)/i.test(text) && /(файл|документ|pdf|txt|docx|xlsx|pptx|csv)/i.test(text) ? 'doc' : null;
   }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-gen]');
+    if (!btn) return;
+    const msg = getActiveMessages().find((m) => String(m.id) === btn.dataset.gen);
+    const doc = msg?.docs?.[btn.dataset.index];
+    if (!doc) return;
+    btn.disabled = true;
+    try {
+      await window.AlorenGen.save(doc);
+    } catch {
+      btn.textContent = 'Не удалось создать файл';
+    }
+    btn.disabled = false;
+  });
 
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-file-url]');
@@ -2353,6 +2369,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         await callChatApi(targetMessages.slice(0, -1), resolved, assistantMsg, () => {
           scheduleStreamRender(assistantMsg);
         }, webContext);
+        window.AlorenGen.extract(assistantMsg);
         await attachAutoPhotos(assistantMsg);
         const liveHtmlArtifact = extractHtmlArtifactFromMarkdown(assistantMsg.content);
         if (liveHtmlArtifact) {
