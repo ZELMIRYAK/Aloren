@@ -61,7 +61,7 @@
   // Добавляет токен только к запросам на свой же сервер
   window.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
-    if (url.origin !== location.origin || !/\/api\/(chat|image|search)/.test(url.pathname)) {
+    if (url.origin !== location.origin || !/\/api\/(chat|image|search|files)/.test(url.pathname)) {
       return nativeFetch(input, init);
     }
     await ready;
