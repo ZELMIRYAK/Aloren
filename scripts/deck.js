@@ -1,278 +1,241 @@
-// Оформление презентаций: темы, макеты, фигуры и фото
+// Aloren Presentation Engine — adaptive editorial layouts and PPTX rendering
 (() => {
-  const base = { light: 'FFFFFF', cream: 'FFFFFF', card: 'F2F4F7', font: 'Arial' };
+  'use strict';
+
+  const W = 10, H = 5.625, M = 0.62;
+  const BASE = { light: 'F7F8FA', paper: 'FFFFFF', card: 'EEF1F5', ink: '182230', muted: '647184', font: 'Aptos Display', bodyFont: 'Aptos' };
   const THEMES = {
-    history: { ...base, dark: '3B0D10', light: 'F3E8D0', card: 'FCF6E8', ink: '24140F', cream: 'F7E9CC', accent: 'A4342A', second: 'C9973F', font: 'Georgia', old: true },
-    green: { ...base, dark: '0F3D2E', ink: '16302A', accent: '2E8B57', second: '7CC47F' },
-    navy: { ...base, dark: '173A66', ink: '173A66', accent: 'F2A91F', second: '173A66' },
-    blue: { ...base, dark: '0B1F8F', ink: '14172B', accent: '1F3BE0', second: '111111' },
-    magenta: { ...base, dark: '4A0E63', ink: '2A1236', accent: 'C0127A', second: '6A1B9A' }
+    history: { ...BASE, dark: '211E25', light: 'F2EEE8', paper: 'FBF9F5', card: 'E9E2D9', ink: '28232A', muted: '756C68', accent: 'A34B3D', second: 'C49A58', font: 'Georgia', old: true },
+    green: { ...BASE, dark: '103C32', light: 'F3F7F3', card: 'E6EFE8', ink: '17362E', accent: '27845B', second: '91C89A' },
+    navy: { ...BASE, dark: '142B4A', light: 'F3F5F8', card: 'E8EDF3', ink: '182D49', accent: 'D99A28', second: '4779A8' },
+    blue: { ...BASE, dark: '172B65', light: 'F4F6FB', card: 'E9EEF9', ink: '18243D', accent: '3567D6', second: '75A7E8' },
+    magenta: { ...BASE, dark: '321744', light: 'FAF5F8', card: 'F1E8F0', ink: '30213B', accent: 'C13C8B', second: '9272B5' },
+    monochrome: { ...BASE, dark: '17191D', light: 'F5F5F2', card: 'E9E9E5', ink: '17191D', muted: '666A70', accent: '17191D', second: 'A8ADB4' },
+    orange: { ...BASE, dark: '382116', light: 'FAF6F0', card: 'F0E7DA', ink: '30251D', accent: 'D66A32', second: 'E4B34F' }
   };
-  const ALIAS = { vintage: 'history', modern: 'blue' };
-  const W = 10, H = 5.625;
+  const ALIAS = { vintage: 'history', modern: 'blue', black: 'monochrome', minimal: 'monochrome' };
+  const esc = (v) => String(v ?? '').trim();
+  const num = (v) => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.').replace(/[^\d.+-]/g, '')); return Number.isFinite(n) ? n : NaN; };
+  const split = (p) => { const s = String(p || ''); const i = s.indexOf(':'); return i > 0 && i < 42 ? [s.slice(0, i).trim(), s.slice(i + 1).trim()] : ['', s.trim()]; };
+  const pair = (p) => String(p || '').split('|').map(v => v.trim());
 
   const load = (src) => new Promise((resolve, reject) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
-
-  // Кадрирует под нужный размер, для исторических тем делает фото чёрно-белым
-  async function crop(url, w, h, old) {
-    const img = await load(url);
-    const c = document.createElement('canvas');
-    c.width = Math.round(w * 140); c.height = Math.round(h * 140);
-    const g = c.getContext('2d');
-    const k = Math.max(c.width / img.width, c.height / img.height);
-    if (old) g.filter = 'grayscale(1) contrast(1.1)';
-    g.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 4, img.width * k, img.height * k);
-    return c.toDataURL('image/jpeg', 0.86);
+  async function crop(url, w, h, old = false) {
+    const img = await load(url), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * 150)); c.height = Math.max(1, Math.round(h * 150));
+    const g = c.getContext('2d'), k = Math.max(c.width / img.width, c.height / img.height);
+    if (old) g.filter = 'grayscale(1) contrast(1.08)';
+    const iw = img.width * k, ih = img.height * k;
+    g.drawImage(img, (c.width - iw) / 2, (c.height - ih) / 2, iw, ih);
+    return c.toDataURL('image/jpeg', 0.9);
   }
-
-  // Фактура старой бумаги
-  function paper(color) {
-    if (typeof document === 'undefined') return null;
-    const c = document.createElement('canvas');
-    c.width = 1000; c.height = 563;
-    const g = c.getContext('2d');
-    g.fillStyle = `#${color}`; g.fillRect(0, 0, 1000, 563);
-    for (let i = 0; i < 9000; i++) {
-      g.fillStyle = `rgba(90,60,30,${Math.random() * 0.09})`;
-      g.fillRect(Math.random() * 1000, Math.random() * 563, 1 + Math.random() * 3, 1 + Math.random() * 3);
-    }
-    const v = g.createRadialGradient(500, 280, 200, 500, 280, 620);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(80,45,15,0.3)');
-    g.fillStyle = v; g.fillRect(0, 0, 1000, 563);
-    return c.toDataURL('image/jpeg', 0.85);
-  }
-
-  // Настоящие исторические фото лежат в Wikimedia, предметные и природа в Unsplash
-  async function photo(query, w, h, old) {
+  async function photo(query, w, h, old = false) {
     for (const type of old ? ['scheme', 'image'] : ['image', 'scheme']) {
       try {
         const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, query }) });
-        const file = (await res.json()).files[0];
-        return { data: await crop(file.url, w, h, old), credit: `Фото: ${file.author}` };
-      } catch {
-        // пробуем другой источник, без фото слайд тоже работает
-      }
+        if (!res.ok) continue;
+        const json = await res.json(), file = json.files && json.files[0];
+        if (file?.url) return { data: await crop(file.url, w, h, old), credit: file.author ? `Фото: ${file.author}` : '' };
+      } catch (_) { /* graceful fallback to a typography-led slide */ }
     }
     return null;
   }
-
-  // Картинка пользователя: вписываем целиком, без обрезки (webp и gif переводим в JPEG)
-  async function own(url, boxW, boxH) {
+  async function own(url, boxW, boxH, fill = false) {
     try {
-      const img = await load(url);
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      const g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(img, 0, 0, c.width, c.height);
+      const img = await load(url), c = document.createElement('canvas');
+      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      if (fill) return { data: await crop(c.toDataURL('image/jpeg', .92), boxW, boxH), w: boxW, h: boxH };
       const s = Math.min(boxW / c.width, boxH / c.height);
-      return { data: c.toDataURL('image/jpeg', 0.9), w: c.width * s, h: c.height * s };
-    } catch {
-      return null;
-    }
+      return { data: c.toDataURL('image/jpeg', .92), w: c.width * s, h: c.height * s };
+    } catch (_) { return null; }
   }
 
   function parse(text) {
-    const name = ((text.match(/^\W*theme\b\W*(\w+)/im) || [])[1] || '').toLowerCase();
+    const source = String(text || ''), name = ((source.match(/^\s*theme\s*:\s*([\w-]+)/im) || [])[1] || 'blue').toLowerCase();
     const theme = THEMES[ALIAS[name] || name] || THEMES.blue;
-    const slides = text.replace(/^\W*theme\b.*$/gim, '').split(/^---\s*$/m).map((part) => {
-      const s = { title: '', points: [], image: '', layout: '', photo: [] };
+    const slides = source.replace(/^\s*theme\s*:.*$/gim, '').split(/^---\s*$/m).map(part => {
+      const s = { title: '', points: [], image: '', layout: '', photo: [], eyebrow: '', subtitle: '', source: '' };
       for (const raw of part.split('\n')) {
-        const line = raw.trim().replace(/\*\*/g, '');
-        const key = line.match(/^(image|photo|layout|big):\s*(.+)/i);
-        const value = line.replace(/^(#+|[-•*]|\d+\.)\s+/, '');
+        const line = raw.trim().replace(/\*\*/g, ''); if (!line) continue;
+        const key = line.match(/^(image|photo|layout|big|eyebrow|subtitle|source):\s*(.+)/i);
         if (key) {
-          const k = key[1].toLowerCase();
-          if (k === 'big') { s.layout = 'stats'; s.points.unshift(key[2]); }
-          else if (k === 'photo') s.photo = (key[2].match(/\d+/g) || []).map(Number);
-          else s[k] = k === 'layout' ? key[2].trim().toLowerCase() : key[2];
-        } else if (!value) continue;
-        else if (!s.title) s.title = value;
-        else s.points.push(value);
+          const k = key[1].toLowerCase(), v = key[2].trim();
+          if (k === 'big') { s.layout = 'hero'; s.points.unshift(v); }
+          else if (k === 'photo') s.photo = (v.match(/\d+/g) || []).map(Number);
+          else s[k] = k === 'layout' ? v.toLowerCase() : v;
+          continue;
+        }
+        const value = line.replace(/^(#+|[-•*]|\d+\.)\s+/, '').trim();
+        if (!value) continue;
+        if (!s.title) s.title = value; else s.points.push(value);
       }
       return s;
-    }).filter((s) => s.title);
+    }).filter(s => s.title);
     return { theme, slides };
   }
 
-  const split = (point) => {
-    const m = point.match(/^(.{1,40}?):\s+(.+)$/);
-    return m ? [m[1], m[2]] : ['', point];
-  };
-  const number = (v) => parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+  function validate(text) {
+    const parsed = parse(text), warnings = [], seen = new Map();
+    if (parsed.slides.length < 6) warnings.push({ level:'warning', code:'short-deck', message:'Меньше шести слайдов: проверьте, достаточно ли раскрыта тема.' });
+    if (parsed.slides.length > 16) warnings.push({ level:'warning', code:'long-deck', message:'Больше шестнадцати слайдов: проверьте, нет ли повторов и лишних деталей.' });
+    parsed.slides.forEach((s, i) => {
+      const layout = infer(s, i), key = s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+      if (s.title.length > 72) warnings.push({ level:'warning', code:'long-title', slide:i+1, message:'Слишком длинный заголовок.' });
+      if (s.points.length > 7) warnings.push({ level:'warning', code:'dense-slide', slide:i+1, message:'Больше семи пунктов: слайд может быть перегружен.' });
+      if (!s.points.length && !['cover','section','statement'].includes(layout)) warnings.push({ level:'info', code:'sparse-slide', slide:i+1, message:'Слайд почти без содержимого.' });
+      if (seen.has(key)) warnings.push({ level:'warning', code:'duplicate-title', slide:i+1, message:`Повторяется заголовок слайда ${seen.get(key)}.` }); else seen.set(key, i+1);
+      if (layout === 'chart' && !s.points.every(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) warnings.push({ level:'warning', code:'invalid-chart', slide:i+1, message:'Диаграмма содержит строки без числовых значений.' });
+    });
+    const layouts = parsed.slides.map((s,i)=>infer(s,i));
+    for (let i=1;i<layouts.length;i++) if (layouts[i]===layouts[i-1] && !['cover','section'].includes(layouts[i])) warnings.push({ level:'info', code:'repeated-layout', slide:i+1, message:'Два соседних слайда используют одинаковую композицию.' });
+    return warnings;
+  }
 
-  // Если ИИ не указал макет или данные ему не подходят, выбираем безопасный
-  function pick(s, i) {
-    const pipes = s.points.length && s.points.every((p) => p.includes('|'));
+  function infer(s, i) {
+    const requested = s.layout;
+    const known = ['cover','section','agenda','cards','timeline','stats','hero','compare','chart','quote','list','process','matrix','statement','roadmap','gallery','pillars','image'];
     if (i === 0) return 'cover';
-    // Слайд с картинками пользователя: текстовые пункты идут списком слева
-    if (s.photo.length && !pipes && !s.points.some((p) => p.includes('|'))) return 'list';
-    if (s.layout === 'chart' && pipes && s.points.every((p) => !Number.isNaN(number(p.split('|')[1])))) return 'chart';
-    if ((s.layout === 'stats' || s.layout === 'compare') && s.points.some((p) => p.includes('|'))) return s.layout;
-    if (['agenda', 'cards', 'timeline', 'quote', 'list'].includes(s.layout)) return s.layout;
-    return s.image || s.points.length < 3 ? 'list' : 'cards';
+    if (known.includes(requested) && requested !== 'cover') {
+      if (requested === 'chart' && !s.points.some(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) return 'stats';
+      if (requested === 'compare' && !s.points.some(p => p.includes('|'))) return 'cards';
+      return requested;
+    }
+    const pipes = s.points.filter(p => p.includes('|'));
+    if (pipes.length >= 3 && pipes.every(p => Number.isFinite(num(pair(p)[1])))) return 'chart';
+    if (pipes.length >= 3) return 'compare';
+    if (s.image && !requested && s.points.length <= 4) return 'image';
+    if (s.points.length === 1 && s.points[0].length < 115) return 'statement';
+    if (/итог|вывод|наслед|заключ|главн.*мысл|takeaway/i.test(s.title)) return 'statement';
+    if (/истори|этап|развити|хронолог|эволюц|timeline/i.test(s.title)) return 'timeline';
+    if (/процесс|как это работает|шаг|методолог/i.test(s.title)) return 'process';
+    if (/цифр|статист|достижен|результат|показател/i.test(s.title)) return 'hero';
+    if (s.points.length >= 4) return 'matrix';
+    return s.image ? 'image' : 'cards';
   }
 
   async function build(PptxGenJS, text, userPhotos = [], getPhoto = photo) {
     const { theme: t, slides } = parse(text);
-    const deck = new PptxGenJS();
-    deck.layout = 'LAYOUT_16x9';
-    const texture = t.old ? paper(t.light) : null;
-    let slide, photos = 0;
-
-    // pptxgenjs изменяет объекты настроек, поэтому каждый раз создаём новые
-    const shape = (type, x, y, w, h, color, extra = {}) => slide.addShape(type, { x, y, w, h, fill: { color }, line: { color, width: 0 }, ...extra });
-    const put = (value, x, y, w, h, o = {}) => slide.addText(value, { x, y, w, h, margin: 0, color: t.ink, fontFace: 'Arial', valign: 'top', isTextBox: true, ...o });
-    const head = (value, x, y, w, h, o = {}) => put(value, x, y, w, h, { fontFace: t.font, bold: true, ...o });
-    const fit = (value, sizes) => sizes[value.length > 60 ? 2 : value.length > 28 ? 1 : 0];
-
-    const wave = (y, color, flip) => {
-      const h = H - y, a = flip ? 0.1 : h * 0.7, b = flip ? h * 0.7 : 0.1;
-      shape('custGeom', 0, y, W, h, color, { points: [{ x: 0, y: a }, { x: W, y: b, curve: { type: 'cubic', x1: 3.5, y1: -h * 0.3, x2: 6.5, y2: h * 1.2 } }, { x: W, y: h }, { x: 0, y: h }, { close: true }] });
+    if (!slides.length) throw new Error('В презентации нет слайдов с заголовками.');
+    const deck = new PptxGenJS(); deck.layout = 'LAYOUT_16x9'; deck.author = 'Aloren'; deck.subject = 'AI-generated presentation'; deck.company = 'Aloren'; deck.lang = 'ru-RU';
+    let slide, imageCount = 0, currentPage = 0; const diagnostics = validate(text);
+    const shape = (type, x, y, w, h, color, extra = {}) => slide.addShape(type, { x, y, w, h, fill: { color }, line: { color, transparency: 100, width: 0 }, ...extra });
+    const put = (value, x, y, w, h, o = {}) => {
+      const opts = { x, y, w, h, margin: 0, color: t.ink, fontFace: t.bodyFont, fontSize: 13, valign: 'mid', breakLine: false, fit: 'shrink', paraSpaceAfterPt: 5, isTextBox: true, ...o };
+      slide.addText(value, opts);
+      if (x < -0.01 || y < -0.01 || x + w > W + .02 || y + h > H + .02) diagnostics.push({ slide: diagnostics.length + 1, issue: 'Элемент выходит за границы слайда' });
     };
-    // Плавный край фото: фигура цвета фона поверх левой стороны снимка
-    const edge = (x, shift, color) => shape('custGeom', x - 0.02, 0, 1.2, H, color, { points: [{ x: 0, y: 0 }, { x: 0.45 + shift, y: 0 }, { x: 0.45 + shift, y: H, curve: { type: 'cubic', x1: 1.15 + shift, y1: 1.9, x2: -0.15 + shift, y2: 3.7 } }, { x: 0, y: H }, { close: true }] });
-    const badge = (label, x, y, d, color, size = 14) => {
-      shape('ellipse', x, y, d, d, color);
-      head(String(label), x, y, d, d, { fontSize: size, color: 'FFFFFF', align: 'center', valign: 'middle' });
+    const head = (v,x,y,w,h,o={}) => put(v,x,y,w,h,{ fontFace:t.font, bold:true, breakLine:false, ...o });
+    const rule = (x,y,w,color=t.accent,h=.045) => shape('rect',x,y,w,h,color);
+    const dot = (n,x,y,d,color=t.accent) => { shape('ellipse',x,y,d,d,color); head(String(n).padStart(2,'0'),x,y,d,d,{fontSize:10,color:'FFFFFF',align:'center',valign:'mid'}); };
+    const footer = (n=currentPage, dark=false) => { const c = dark ? 'D9DEE7' : '87909D'; put('ALOREN',M,5.31,.9,.13,{fontSize:6.5,bold:true,charSpacing:1.4,color:c}); put(String(n).padStart(2,'0'),9.02,5.27,.35,.17,{fontSize:7,color:c,align:'right'}); };
+    const title = (s, width=8.75, dark=false) => {
+      if (s.eyebrow) put(s.eyebrow.toUpperCase(),M,.34,width,.2,{fontSize:8,bold:true,charSpacing:1.8,color:t.accent});
+      head(s.title,M,s.eyebrow?.length ? .65 : .48,width,.76,{fontSize:s.title.length>48?23:s.title.length>30?27:31,color:dark?'FFFFFF':t.ink,valign:'mid'});
+      rule(M,1.37,.68,t.accent,.045);
+      if (s.subtitle) put(s.subtitle,M,1.49,width,.28,{fontSize:10,color:t.muted});
     };
+    const item = (p) => { const [a,b] = split(p); return { lead:a || p, body:b || '' }; };
+    const addPanel = (x,y,w,h,color=t.card) => shape('roundRect',x,y,w,h,color,{rectRadius:.08});
 
-    const layouts = {
+    const L = {
+      cover(s, img) {
+        slide.background = { color:t.dark };
+        if (img) { slide.addImage({data:img.data,x:5.25,y:0,w:4.75,h:H}); shape('rect',5.25,0,4.75,H,t.dark,{transparency:35}); shape('rect',4.95,0,.7,H,t.dark,{transparency:12}); }
+        else { shape('ellipse',7.0,-1.15,4.2,4.2,t.accent); shape('ellipse',7.8,3.55,2.8,2.8,t.second); }
+        if (s.eyebrow) put(s.eyebrow.toUpperCase(),.72,1.03,4.4,.22,{fontSize:9,charSpacing:2,color:t.second,bold:true});
+        head(s.title,.72,1.52,5.0,2.0,{fontSize:s.title.length>42?34:43,color:'FFFFFF',valign:'mid'});
+        if (s.points[0]) put(s.points[0],.74,3.85,4.55,.72,{fontSize:16,color:'E5E9EF',valign:'top'});
+        footer(1,true);
+      },
+      section(s) {
+        slide.background={color:t.dark}; shape('rect',0,0,.18,H,t.accent);
+        put(s.eyebrow || 'РАЗДЕЛ',.78,1.05,3,.25,{fontSize:9,bold:true,charSpacing:2,color:t.second});
+        head(s.title,.78,1.55,8.0,1.65,{fontSize:s.title.length>35?35:46,color:'FFFFFF',valign:'mid'});
+        if(s.points[0]) put(s.points[0],.82,3.55,6.6,.7,{fontSize:17,color:'D7DEE8'});
+        put('—',.8,4.65,.5,.4,{fontSize:26,color:t.accent}); footer(0,true);
+      },
       agenda(s) {
-        s.points.slice(0, 8).forEach((p, n) => {
-          const x = n < 4 ? 0.6 : 5.2, y = 1.65 + (n % 4) * 0.82;
-          shape('roundRect', x, y, 4.2, 0.66, t.card, { rectRadius: 0.1 });
-          badge(n + 1, x + 0.12, y + 0.09, 0.48, n % 2 ? t.second : t.accent);
-          put(p, x + 0.78, y, 3.3, 0.66, { fontSize: 14, valign: 'middle' });
-        });
+        title(s,8.7); const items=s.points.slice(0,8), cols=items.length>4?2:1, rows=Math.ceil(items.length/cols), cw=(8.75-(cols-1)*.35)/cols, rh=Math.min(3.55/rows,.88);
+        items.forEach((p,i)=>{const c=Math.floor(i/rows),r=i%rows,x=M+c*(cw+.35),y=1.72+r*rh; rule(x,y,.38,t.accent,.035); head(String(i+1).padStart(2,'0'),x,y+.12,.45,.3,{fontSize:12,color:t.accent}); put(p,x+.65,y+.06,cw-.72,rh-.12,{fontSize:15,bold:true});}); footer(0);
       },
       cards(s) {
-        const items = s.points.slice(0, 4), gap = 0.25, w = (8.8 - gap * (items.length - 1)) / items.length;
-        items.forEach((p, n) => {
-          const x = 0.6 + n * (w + gap), color = n % 2 ? t.second : t.accent;
-          const [lead, body] = split(p);
-          shape('roundRect', x, 1.85, w, 3, t.card, { rectRadius: 0.12 });
-          shape('rect', x + 0.25, 4.78, w - 0.5, 0.07, color);
-          badge(n + 1, x + w / 2 - 0.36, 1.5, 0.72, color, 18);
-          head(lead, x + 0.15, 2.4, w - 0.3, 0.7, { fontSize: 15, align: 'center', valign: 'middle' });
-          put(body, x + 0.18, 3.2, w - 0.36, 1.45, { fontSize: items.length > 3 ? 12 : 14, align: 'center' });
-        });
+        title(s); const items=s.points.slice(0,4), n=items.length, gap=.2, cw=(8.75-gap*(n-1))/n;
+        items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); addPanel(x,1.78,cw,3.02); put(String(i+1).padStart(2,'0'),x+.2,2.0,.55,.3,{fontSize:11,bold:true,color:t.accent}); rule(x+.2,2.48,.42,i%2?t.second:t.accent,.04); head(v.lead,x+.2,2.75,cw-.4,.65,{fontSize: n===4?15:17}); if(v.body) put(v.body,x+.2,3.52,cw-.4,1.02,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer(0);
       },
       timeline(s) {
-        const items = s.points.slice(0, 5), w = 8.8 / items.length;
-        shape('rect', 0.6, 2.72, 8.8, 0.06, t.second);
-        items.forEach((p, n) => {
-          const x = 0.6 + n * w, [lead, body] = split(p);
-          head(lead, x, 1.75, w, 0.65, { fontSize: fit(lead, [18, 14, 12]), color: t.accent, align: 'center', valign: 'bottom' });
-          badge(n + 1, x + w / 2 - 0.3, 2.45, 0.6, n % 2 ? t.second : t.accent);
-          shape('roundRect', x + 0.08, 3.3, w - 0.16, 1.55, t.card, { rectRadius: 0.1 });
-          put(body, x + 0.17, 3.42, w - 0.34, 1.35, { fontSize: 12, align: 'center', valign: 'middle' });
-        });
+        title(s); const items=s.points.slice(0,5), n=items.length, cw=8.72/n, yline=2.45; rule(M,yline+.15,8.72,t.second,.035);
+        items.forEach((p,i)=>{const x=M+i*cw,v=item(p); dot(i+1,x+cw/2-.17,yline,.34,i%2?t.second:t.accent); head(v.lead,x+.04,1.72,cw-.08,.48,{fontSize:14,color:t.accent,align:'center'}); head(v.body || '',x+.08,3.0,cw-.16,1.35,{fontSize:12.5,align:'center',valign:'top'}); }); footer(0);
       },
       stats(s) {
-        const items = s.points.filter((p) => p.includes('|')).slice(0, 3), w = 8.8 / items.length;
-        items.forEach((p, n) => {
-          const [big, caption] = p.split('|').map((v) => v.trim()), cx = 0.6 + n * w + w / 2, color = n % 2 ? t.second : t.accent;
-          shape('ellipse', cx - 1.05, 1.6, 2.1, 2.1, color);
-          shape('ellipse', cx - 0.9, 1.75, 1.8, 1.8, t.card);
-          head(big, cx - 0.9, 1.75, 1.8, 1.8, { fontSize: big.length > 5 ? 22 : 36, color, align: 'center', valign: 'middle' });
-          put(caption, cx - w / 2 + 0.15, 3.9, w - 0.3, 0.9, { fontSize: 15, align: 'center' });
-        });
+        title(s); const rows=s.points.filter(p=>p.includes('|')).slice(0,4), n=rows.length || s.points.length, gap=.22, cw=(8.75-gap*(n-1))/n;
+        (rows.length?rows:s.points).forEach((p,i)=>{const [big,caption]=pair(p.includes('|')?p:`${p}|`),x=M+i*(cw+gap); if(i===0&&n>=3){head(big,x,1.75,cw,1.55,{fontSize:51,color:t.accent,valign:'mid'});rule(x,3.43,.55,t.accent,.06);put(caption,x,3.68,cw,1.0,{fontSize:13,color:t.muted,valign:'top'});} else {addPanel(x,2.0,cw,2.65);head(big,x+.2,2.38,cw-.4,.85,{fontSize:32,color:i%2?t.second:t.accent,align:'center'});put(caption,x+.2,3.4,cw-.4,.85,{fontSize:12,color:t.muted,align:'center'});} }); footer(0);
+      },
+      hero(s) {
+        title(s); const p=s.points[0]||'', [big,caption]=pair(p); head(big||p,M,1.72,4.8,2.0,{fontSize:big.length>8?49:66,color:t.accent,valign:'mid'}); rule(M,3.82,.8,t.accent,.06); put(caption||s.points.slice(1).join(' '),M,4.05,4.9,.75,{fontSize:15,color:t.muted,valign:'top'}); if(s.points[1]&&caption) put(s.points.slice(1).join('\n'),6.0,2.0,3.1,2.3,{fontSize:14,color:t.ink,valign:'mid'}); footer(0);
       },
       compare(s) {
-        const rows = s.points.filter((p) => p.includes('|')).map((p) => p.split('|').map((v) => v.trim()));
-        [0, 1].forEach((c) => {
-          const x = 0.6 + c * 4.5, color = c ? t.second : t.accent;
-          shape('roundRect', x, 1.55, 4.3, 3.4, t.card, { rectRadius: 0.12 });
-          shape('roundRect', x, 1.55, 4.3, 0.65, color, { rectRadius: 0.12 });
-          head(rows[0][c] || '', x, 1.55, 4.3, 0.65, { fontSize: 17, color: 'FFFFFF', align: 'center', valign: 'middle' });
-          const list = rows.slice(1, 5).map((r, n, all) => ({ text: r[c] || '', options: { bullet: true, breakLine: n < all.length - 1 } }));
-          if (list.length) put(list, x + 0.25, 2.45, 3.8, 2.35, { fontSize: 14, paraSpaceAfter: 10 });
-        });
+        title(s); const rows=s.points.filter(p=>p.includes('|')).map(pair); if(!rows.length) return L.cards(s);
+        const left=rows[0][0]||'Вариант A',right=rows[0][1]||'Вариант B';
+        [0,1].forEach(c=>{const x=M+c*4.42,accent=c?t.second:t.accent; addPanel(x,1.72,4.15,3.15); shape('rect',x,1.72,4.15,.62,accent); head(c?right:left,x+.2,1.82,3.75,.4,{fontSize:17,color:'FFFFFF',align:'center'}); rows.slice(1,5).forEach((r,i)=>{const y=2.62+i*.52; dot(i+1,x+.2,y,.28,accent); put(r[c]||'',x+.65,y-.01,3.25,.4,{fontSize:12.5,color:t.ink});});}); footer(0);
       },
       chart(s) {
-        const rows = s.points.slice(0, 8).map((p) => p.split('|'));
-        slide.addChart('bar', [{ name: s.title, labels: rows.map((r) => r[0].trim()), values: rows.map((r) => number(r[1])) }], {
-          x: 0.6, y: 1.55, w: 8.8, h: 3.4, barDir: 'col', chartColors: [t.accent], showValue: true, dataLabelPosition: 'outEnd', dataLabelColor: t.ink,
-          catAxisLabelColor: t.ink, valAxisHidden: true, valGridLine: { style: 'none' }, showLegend: false
-        });
+        title(s); const rows=s.points.map(pair).filter(r=>r.length>1&&Number.isFinite(num(r[1]))).slice(0,8); if(!rows.length) return L.stats(s);
+        slide.addChart('bar',[{name:s.title,labels:rows.map(r=>r[0]),values:rows.map(r=>num(r[1]))}],{x:.78,y:1.65,w:8.45,h:3.55,catAxisLabelFontFace:t.bodyFont,catAxisLabelFontSize:10,catAxisLabelColor:t.muted,valAxisLabelColor:t.muted,valAxisLabelFontSize:8,valGridLine:{color:'E2E6EB',width:.6},chartColors:[t.accent],showValue:true,dataLabelPosition:'outEnd',dataLabelColor:t.ink,dataLabelFormatCode:'0.##',showLegend:false,showTitle:false,showCatName:false,showSerName:false,valAxisMinVal:0,showBorder:false}); footer(0);
       },
       quote(s) {
-        shape('roundRect', 0.9, 1.65, 8.2, 3.1, t.card, { rectRadius: 0.15 });
-        badge('“', 0.55, 1.35, 0.9, t.accent, 40);
-        put(s.points[0] || '', 1.5, 2.1, 7, 1.7, { fontSize: fit(s.points[0] || '', [28, 24, 20]), italic: true, fontFace: 'Georgia', align: 'center', valign: 'middle' });
-        put(s.points[1] || '', 1.5, 4.05, 7, 0.4, { fontSize: 14, color: t.accent, align: 'center' });
+        slide.background={color:t.dark}; put('“',.72,.72,1.0,1.0,{fontFace:'Georgia',fontSize:72,color:t.accent}); head(s.points[0]||s.title,.9,1.65,8.1,2.0,{fontFace:'Georgia',fontSize:27,color:'FFFFFF',italic:true,align:'center',valign:'mid'}); put(s.points[1]||'',1.2,4.1,7.6,.35,{fontSize:12,color:t.second,align:'center',bold:true}); if(s.source) put(s.source,1.2,4.52,7.6,.25,{fontSize:8,color:'C6CBD3',align:'center'}); footer(0,true);
       },
-      list(s, w) {
-        const items = s.points.slice(0, 4), h = 3.5 / Math.max(items.length, 3);
-        items.forEach((p, n) => {
-          const y = 1.65 + n * h, [lead, body] = split(p);
-          badge(n + 1, 0.6, y, 0.5, n % 2 ? t.second : t.accent);
-          put(lead ? [{ text: lead, options: { bold: true, breakLine: true } }, { text: body }] : body, 1.3, y, w - 0.7, h - 0.08, { fontSize: 14 });
-        });
+      list(s) {
+        title(s,8.7); const items=s.points.slice(0,6), h=3.45/Math.max(items.length,1); items.forEach((p,i)=>{const v=item(p),y=1.65+i*h; dot(i+1,M,y+.06,.34,i%2?t.second:t.accent); head(v.lead,M+.58,y,2.05,.34,{fontSize:13}); put(v.body||v.lead,M+2.7,y,5.95,h-.06,{fontSize:12.5,color:t.muted,valign:'top'}); }); footer(0);
+      },
+      process(s) {
+        title(s); const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); put(String(i+1).padStart(2,'0'),x,1.85,.7,.4,{fontSize:16,bold:true,color:t.accent}); rule(x,2.35,cw-.18,i%2?t.second:t.accent,.06); head(v.lead,x,2.65,cw-.12,.62,{fontSize:14}); if(v.body) put(v.body,x,3.42,cw-.12,1.1,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer(0);
+      },
+      matrix(s) {
+        title(s); const items=s.points.slice(0,6), cols=items.length>4?3:2, rows=Math.ceil(items.length/cols), gap=.18, cw=(8.75-gap*(cols-1))/cols, rh=3.35/rows; items.forEach((p,i)=>{const c=i%cols,r=Math.floor(i/cols),x=M+c*(cw+gap),y=1.65+r*rh,v=item(p); addPanel(x,y,cw,rh-.14); put(String(i+1).padStart(2,'0'),x+.16,y+.14,.45,.23,{fontSize:9,bold:true,color:t.accent}); head(v.lead,x+.16,y+.48,cw-.32,.38,{fontSize:13}); if(v.body) put(v.body,x+.16,y+.91,cw-.32,Math.max(.35,rh-1.05),{fontSize:10.5,color:t.muted,valign:'top'}); }); footer(0);
+      },
+      statement(s) {
+        slide.background={color:t.dark}; put(s.eyebrow||'ГЛАВНАЯ МЫСЛЬ',.8,1.0,4,.22,{fontSize:9,charSpacing:2,bold:true,color:t.second}); head(s.title,.8,1.55,8.3,1.7,{fontSize:s.title.length>65?29:39,color:'FFFFFF',valign:'mid'}); if(s.points[0]) put(s.points[0],.84,3.7,7.5,.75,{fontSize:16,color:'D8DEE8',valign:'top'}); rule(.84,4.72,1.0,t.accent,.07); footer(0,true);
+      },
+      roadmap(s) {
+        title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.8, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer(0);
+      },
+      gallery(s, images = []) {
+        title(s); const pics=images.slice(0,3), n=pics.length; if(!n) return L.cards(s); const widths=n===1?[8.7]:n===2?[4.25,4.25]:[2.85,2.85,2.85]; let x=M; pics.forEach((p,i)=>{slide.addImage({data:p.data,x,y:1.72,w:widths[i],h:2.7}); x+=widths[i]+.35;}); if(s.points.length) put(s.points.join('   •   '),M,4.62,8.7,.35,{fontSize:11,color:t.muted}); footer(0);
+      },
+      image(s, img) {
+        title(s,4.4); if(img) slide.addImage({data:img.data,x:5.35,y:1.65,w:4.05,h:3.45}); const items=s.points.slice(0,4); items.forEach((p,i)=>{const v=item(p),y=1.72+i*.78; put(String(i+1).padStart(2,'0'),M,y,.45,.28,{fontSize:11,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:13}); if(v.body) put(v.body,M+.58,y+.36,3.85,.38,{fontSize:10.5,color:t.muted,valign:'top'});}); footer(0);
       }
     };
 
-    for (const [i, s] of slides.entries()) {
-      const kind = pick(s, i), cover = kind === 'cover';
-      slide = deck.addSlide();
-      const bg = cover ? t.dark : t.light;
-      slide.background = !cover && texture ? { data: texture } : { color: bg };
-      const wants = cover || kind === 'list';
-      // До трёх картинок пользователя столбиком в правой части слайда
-      const mine = [];
-      if (wants) {
-        const urls = s.photo.map((n) => userPhotos[n - 1]).filter(Boolean).slice(0, 3);
-        for (const url of urls) {
-          const pic = await own(url, 3.3, (4.9 - 0.15 * (urls.length - 1)) / urls.length);
-          if (pic) mine.push(pic);
-        }
-      }
-      const query = s.image || (cover ? s.title : '');
-      const img = wants && !mine.length && query && photos < 5 ? await getPhoto(query, 3.7, H, t.old) : null;
-      if (img) {
-        photos++;
-        slide.addImage({ data: img.data, x: W - 3.7, y: 0, w: 3.7, h: H });
-        edge(W - 3.7, 0.14, t.accent);
-        edge(W - 3.7, 0, bg);
-        put(img.credit, 7.4, 5.35, 2.5, 0.2, { fontSize: 7, color: 'FFFFFF', align: 'right' });
-      }
-      if (mine.length) {
-        let y = (H - mine.reduce((sum, p) => sum + p.h, 0) - 0.15 * (mine.length - 1)) / 2;
-        for (const p of mine) {
-          slide.addImage({ data: p.data, x: 6.4 + (3.3 - p.w) / 2, y, w: p.w, h: p.h });
-          y += p.h + 0.15;
-        }
-      }
-      const side = img || mine.length;
-      if (cover) {
-        if (!side) {
-          shape('ellipse', 6.9, -1.4, 4.8, 4.8, t.accent);
-          shape('ellipse', 6.2, 2.9, 2.2, 2.2, t.second);
-        }
-        shape('rect', 0.6, 1.05, 1.2, 0.09, t.accent);
-        head(s.title, 0.6, 1.35, 5.8, 2.2, { fontSize: fit(s.title, [44, 36, 28]), color: t.cream, valign: 'bottom' });
-        put(s.points.join('\n'), 0.6, 3.85, 5.6, 0.9, { fontSize: 17, color: t.cream });
-        continue;
-      }
-      const w = side ? 5.6 : 8.8;
-      if (!side) shape('ellipse', 9.1, -0.9, 1.8, 1.8, t.accent);
-      head(s.title, 0.6, 0.3, side ? w : 8.3, 0.85, { fontSize: fit(s.title, [30, 24, 20]), valign: 'bottom' });
-      shape('rect', 0.6, 1.25, 0.9, 0.07, t.accent);
-      if (!side) { wave(5.05, t.second, true); wave(5.2, t.dark, false); }
-      layouts[kind](s, w);
+    for (let i=0;i<slides.length;i++) {
+      currentPage=i+1;
+      const s=slides[i], kind=infer(s,i), isCover=kind==='cover';
+      slide=deck.addSlide(); slide.background={color:t.light};
+      const photoQuery=s.image || (isCover ? s.title : '');
+      let img=null, galleryImages=[], userImage=null;
+      const needsPhoto=!!photoQuery && (isCover || ['image','gallery'].includes(kind));
+      if(needsPhoto && imageCount<8){try{img=await getPhoto(photoQuery,isCover?4.75:4.05,isCover?H:3.45,t.old);if(img)imageCount++;}catch(_){}}
+      if(s.photo?.length){const urls=s.photo.map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);for(const url of urls){if(kind==='gallery'){const p=await own(url,2.8,2.7);if(p)galleryImages.push(p);}else if(!userImage){userImage=await own(url,isCover?4.75:4.05,isCover?H:3.45,true);}}}
+      if(kind==='cover') L.cover(s,userImage || img);
+      else if(kind==='image' && (userImage || img)) L.image(s,userImage || img);
+      else if(kind==='image') L.list(s);
+      else if(kind==='gallery') L.gallery(s,galleryImages);
+      else (L[kind]||L.cards)(s);
+      if(!['cover','section','quote','statement'].includes(kind) && s.source){put(`Источник: ${s.source}`,M,5.08,8.2,.15,{fontSize:6.5,color:'87909D'});}
+      // Record structural warnings for downstream QA/debugging.
+      if(s.title.length>82) diagnostics.push({slide:i+1,issue:'Слишком длинный заголовок'});
+      if(s.points.length>8) diagnostics.push({slide:i+1,issue:'Больше восьми пунктов: вероятна перегрузка'});
     }
-
-    slide = deck.addSlide();
-    slide.background = { color: t.dark };
-    wave(3.9, t.accent, false);
-    wave(4.35, t.second, true);
-    head('Спасибо за внимание!', 0.6, 1.4, 8.8, 1.6, { fontSize: 44, color: t.cream, align: 'center', valign: 'middle' });
-    return deck.write({ outputType: 'blob' });
+    // Deliberately no forced “Thank you” slide: the final slide follows the authored narrative.
+    deck._alorenDiagnostics = diagnostics;
+    const output = await deck.write({ outputType:'blob' });
+    output.alorenDiagnostics = diagnostics;
+    return output;
   }
 
-  const api = { build, parse };
-  if (typeof module !== 'undefined') module.exports = api;
-  else window.AlorenDeck = api;
+  const api={build,parse,infer,validate,THEMES};
+  if(typeof module!=='undefined') module.exports=api; else window.AlorenDeck=api;
 })();
