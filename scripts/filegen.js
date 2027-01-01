@@ -14,7 +14,7 @@
   const lines = (t) => t.split('\n');
   const clean = (l) => l.replace(/^#+\s*|\*\*/g, '');
 
-  async function build(name, text) {
+  async function build(name, text, photos) {
     const ext = name.split('.').pop().toLowerCase();
     if (ext === 'docx') {
       await load('docx@8.5.0/build/index.umd.js');
@@ -24,7 +24,7 @@
     }
     if (ext === 'pptx') {
       await load('pptxgenjs@3.12.0/dist/pptxgen.bundle.js');
-      return window.AlorenDeck.build(window.PptxGenJS, text);
+      return window.AlorenDeck.build(window.PptxGenJS, text, photos);
     }
     if (ext === 'xlsx') {
       await load('xlsx@0.18.5/dist/xlsx.full.min.js');
@@ -72,15 +72,19 @@
     doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
   const typed = (blob, name) => new Blob([blob], { type: TYPES[name.split('.').pop().toLowerCase()] || 'application/octet-stream' });
 
-  async function save(doc) {
+  // Все картинки пользователя из чата по порядку: №1, №2 и так далее
+  const photos = (messages) => messages.filter((m) => m.role === 'user')
+    .flatMap((m) => (m.attachments || []).filter((a) => a && a.isImage).map((a) => a.dataUrl || a.url || ''));
+
+  async function save(doc, pictures = []) {
     let blob;
     if (/\.zip$/i.test(doc.name)) {
       await load('jszip@3.10.1/dist/jszip.min.js');
       const zip = new window.JSZip();
-      for (const p of doc.parts) zip.file(p.name, await build(p.name, p.text));
+      for (const p of doc.parts) zip.file(p.name, await build(p.name, p.text, pictures));
       blob = await zip.generateAsync({ type: 'blob' });
     } else {
-      blob = await build(doc.name, doc.parts[0].text);
+      blob = await build(doc.name, doc.parts[0].text, pictures);
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(typed(blob, doc.name));
@@ -89,11 +93,11 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
 
-  const prompt = 'Если пользователь просит файл или презентацию файлом, сразу выведи сам файл целиком в этом же ответе: не обещай сделать позже и не ссылайся на прошлые ответы. Выведи его содержимое так: строка <<<FILE:имя.расширение>>>, затем содержимое, затем строка <<<END>>>. Без тройных кавычек вокруг. Доступны текстовые форматы (txt, md, csv, json, html, код), docx и pdf (обычный текст, заголовки с #), xlsx (CSV), pptx. Для pptx первая строка файла это тема: «theme: history» (история), «theme: green» (природа, медицина), «theme: navy» (бизнес, проекты), «theme: blue» (техника, наука) или «theme: magenta» (творчество, люди). Слайды разделяй строкой ---. В слайде: строка «layout: тип», затем заголовок до 35 знаков, затем пункты с «- ». Типы: cover (первый слайд, пункт это подзаголовок), agenda (4-8 разделов), cards (3-4 пункта «Суть: пояснение»), timeline (3-5 пунктов «Дата: событие», до 60 знаков), stats (1-3 пункта «число | подпись»), compare (первый пункт «Название А | Название Б», дальше 3-4 пары «про А | про Б»), chart (3-8 пунктов «метка | число»), quote (пункт 1 цитата, пункт 2 автор), list (3-4 пункта «Суть: пояснение», можно с фото). Всего 8-10 слайдов, используй минимум 4 разных типа, один тип не ставь два раза подряд. chart и quote только с настоящими данными и дословными цитатами. Все пункты слайда должны раскрывать его заголовок. Для cover и 2-4 слайдов list добавь строку image: конкретный запрос на английском, например image: Vladimir Lenin 1920 portrait. Последний слайд это выводы, слайд «спасибо» не добавляй. Пиши только факты, в которых уверен: лучше меньше деталей, чем выдуманные. Для архива пиши имя как архив.zip/файл.txt, по блоку на каждый файл. RAR создать нельзя: предложи ZIP и скажи об этом.';
+  const prompt = 'Если пользователь просит файл или презентацию файлом, сразу выведи сам файл целиком в этом же ответе: не обещай сделать позже и не ссылайся на прошлые ответы. Выведи его содержимое так: строка <<<FILE:имя.расширение>>>, затем содержимое, затем строка <<<END>>>. Без тройных кавычек вокруг. Доступны текстовые форматы (txt, md, csv, json, html, код), docx и pdf (обычный текст, заголовки с #), xlsx (CSV), pptx. Для pptx первая строка файла это тема: «theme: history» (история), «theme: green» (природа, медицина), «theme: navy» (бизнес, проекты), «theme: blue» (техника, наука) или «theme: magenta» (творчество, люди). Слайды разделяй строкой ---. В слайде: строка «layout: тип», затем заголовок до 35 знаков, затем пункты с «- ». Типы: cover (первый слайд, пункт это подзаголовок), agenda (4-8 разделов), cards (3-4 пункта «Суть: пояснение»), timeline (3-5 пунктов «Дата: событие», до 60 знаков), stats (1-3 пункта «число | подпись»), compare (первый пункт «Название А | Название Б», дальше 3-4 пары «про А | про Б»), chart (3-8 пунктов «метка | число»), quote (пункт 1 цитата, пункт 2 автор), list (3-4 пункта «Суть: пояснение», можно с фото). Всего 8-10 слайдов, используй минимум 4 разных типа, один тип не ставь два раза подряд. chart и quote только с настоящими данными и дословными цитатами. Все пункты слайда должны раскрывать его заголовок. Для cover и 2-4 слайдов list добавь строку image: конкретный запрос на английском, например image: Vladimir Lenin 1920 portrait. Последний слайд это выводы, слайд «спасибо» не добавляй. Пиши только факты, в которых уверен: лучше меньше деталей, чем выдуманные. Картинки в презентации. Исключение из правила «сразу выведи файл»: если просят презентацию, но про картинки ничего не сказано и они не прикреплены, не создавай файл, а спроси только: «Нужны ли картинки в презентации?» Если ответили «да», попроси найти их и отправить в чат (до 4 за одно сообщение) и дождись их. Если ответили «нет», сразу создай презентацию как обычно, со строками image:. Если картинки прикреплены, они пронумерованы в сообщениях пользователя: на подходящем слайде cover или list добавь строку photo: номер (или несколько через запятую, не больше 3), например photo: 2, 3. Используй каждую присланную картинку по теме один раз; если слайдов list не хватает, сделай их больше. Для архива пиши имя как архив.zip/файл.txt, по блоку на каждый файл. RAR создать нельзя: предложи ZIP и скажи об этом.';
 
   // Возвращает блоки файлов в историю, чтобы модель помнила, что уже отправила
   const history = (m) => [m.content, ...(m.docs || []).flatMap((d) => d.parts.map((p) =>
     `<<<FILE:${/\.zip$/i.test(d.name) ? `${d.name}/` : ''}${p.name}>>>\n${p.text}\n<<<END>>>`))].join('\n');
 
-  window.AlorenGen = { extract, html, save, prompt, history, typed };
+  window.AlorenGen = { extract, html, save, photos, prompt, history, typed };
 })();

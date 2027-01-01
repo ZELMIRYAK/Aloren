@@ -56,18 +56,36 @@
     return null;
   }
 
+  // Картинка пользователя: вписываем целиком, без обрезки (webp и gif переводим в JPEG)
+  async function own(url, boxW, boxH) {
+    try {
+      const img = await load(url);
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const s = Math.min(boxW / c.width, boxH / c.height);
+      return { data: c.toDataURL('image/jpeg', 0.9), w: c.width * s, h: c.height * s };
+    } catch {
+      return null;
+    }
+  }
+
   function parse(text) {
     const name = ((text.match(/^\W*theme\b\W*(\w+)/im) || [])[1] || '').toLowerCase();
     const theme = THEMES[ALIAS[name] || name] || THEMES.blue;
     const slides = text.replace(/^\W*theme\b.*$/gim, '').split(/^---\s*$/m).map((part) => {
-      const s = { title: '', points: [], image: '', layout: '' };
+      const s = { title: '', points: [], image: '', layout: '', photo: [] };
       for (const raw of part.split('\n')) {
         const line = raw.trim().replace(/\*\*/g, '');
-        const key = line.match(/^(image|layout|big):\s*(.+)/i);
+        const key = line.match(/^(image|photo|layout|big):\s*(.+)/i);
         const value = line.replace(/^(#+|[-•*]|\d+\.)\s+/, '');
         if (key) {
           const k = key[1].toLowerCase();
           if (k === 'big') { s.layout = 'stats'; s.points.unshift(key[2]); }
+          else if (k === 'photo') s.photo = (key[2].match(/\d+/g) || []).map(Number);
           else s[k] = k === 'layout' ? key[2].trim().toLowerCase() : key[2];
         } else if (!value) continue;
         else if (!s.title) s.title = value;
@@ -88,13 +106,15 @@
   function pick(s, i) {
     const pipes = s.points.length && s.points.every((p) => p.includes('|'));
     if (i === 0) return 'cover';
+    // Слайд с картинками пользователя: текстовые пункты идут списком слева
+    if (s.photo.length && !pipes && !s.points.some((p) => p.includes('|'))) return 'list';
     if (s.layout === 'chart' && pipes && s.points.every((p) => !Number.isNaN(number(p.split('|')[1])))) return 'chart';
     if ((s.layout === 'stats' || s.layout === 'compare') && s.points.some((p) => p.includes('|'))) return s.layout;
     if (['agenda', 'cards', 'timeline', 'quote', 'list'].includes(s.layout)) return s.layout;
     return s.image || s.points.length < 3 ? 'list' : 'cards';
   }
 
-  async function build(PptxGenJS, text, getPhoto = photo) {
+  async function build(PptxGenJS, text, userPhotos = [], getPhoto = photo) {
     const { theme: t, slides } = parse(text);
     const deck = new PptxGenJS();
     deck.layout = 'LAYOUT_16x9';
@@ -200,8 +220,17 @@
       const bg = cover ? t.dark : t.light;
       slide.background = !cover && texture ? { data: texture } : { color: bg };
       const wants = cover || kind === 'list';
+      // До трёх картинок пользователя столбиком в правой части слайда
+      const mine = [];
+      if (wants) {
+        const urls = s.photo.map((n) => userPhotos[n - 1]).filter(Boolean).slice(0, 3);
+        for (const url of urls) {
+          const pic = await own(url, 3.3, (4.9 - 0.15 * (urls.length - 1)) / urls.length);
+          if (pic) mine.push(pic);
+        }
+      }
       const query = s.image || (cover ? s.title : '');
-      const img = wants && query && photos < 5 ? await getPhoto(query, 3.7, H, t.old) : null;
+      const img = wants && !mine.length && query && photos < 5 ? await getPhoto(query, 3.7, H, t.old) : null;
       if (img) {
         photos++;
         slide.addImage({ data: img.data, x: W - 3.7, y: 0, w: 3.7, h: H });
@@ -209,8 +238,16 @@
         edge(W - 3.7, 0, bg);
         put(img.credit, 7.4, 5.35, 2.5, 0.2, { fontSize: 7, color: 'FFFFFF', align: 'right' });
       }
+      if (mine.length) {
+        let y = (H - mine.reduce((sum, p) => sum + p.h, 0) - 0.15 * (mine.length - 1)) / 2;
+        for (const p of mine) {
+          slide.addImage({ data: p.data, x: 6.4 + (3.3 - p.w) / 2, y, w: p.w, h: p.h });
+          y += p.h + 0.15;
+        }
+      }
+      const side = img || mine.length;
       if (cover) {
-        if (!img) {
+        if (!side) {
           shape('ellipse', 6.9, -1.4, 4.8, 4.8, t.accent);
           shape('ellipse', 6.2, 2.9, 2.2, 2.2, t.second);
         }
@@ -219,11 +256,11 @@
         put(s.points.join('\n'), 0.6, 3.85, 5.6, 0.9, { fontSize: 17, color: t.cream });
         continue;
       }
-      const w = img ? 5.6 : 8.8;
-      if (!img) shape('ellipse', 9.1, -0.9, 1.8, 1.8, t.accent);
-      head(s.title, 0.6, 0.3, img ? w : 8.3, 0.85, { fontSize: fit(s.title, [30, 24, 20]), valign: 'bottom' });
+      const w = side ? 5.6 : 8.8;
+      if (!side) shape('ellipse', 9.1, -0.9, 1.8, 1.8, t.accent);
+      head(s.title, 0.6, 0.3, side ? w : 8.3, 0.85, { fontSize: fit(s.title, [30, 24, 20]), valign: 'bottom' });
       shape('rect', 0.6, 1.25, 0.9, 0.07, t.accent);
-      if (!img) { wave(5.05, t.second, true); wave(5.2, t.dark, false); }
+      if (!side) { wave(5.05, t.second, true); wave(5.2, t.dark, false); }
       layouts[kind](s, w);
     }
 

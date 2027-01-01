@@ -1214,6 +1214,26 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     }
   }
 
+  function shrinkImage(url) {
+    return new Promise((resolve) => {
+      if (!url.startsWith('data:')) return resolve(url);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 768 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => resolve(url);
+      img.src = url;
+    });
+  }
+
   function readImageFileAsAttachment(file) {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -1908,7 +1928,10 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     payloadMessages.push({ role: 'system', content: sysParts.join('\n\n') });
 
     const useServerProxy = endpoint.startsWith('/') || endpoint.includes('/api/chat');
-    messagesHistory.forEach(m => {
+    // Несколько картинок отправляем модели уменьшенными, чтобы запрос не превысил лимит Vercel
+    const manyImages = window.AlorenGen.photos(messagesHistory).length > 1;
+    let photoNumber = 0;
+    for (const m of messagesHistory) {
       if (m.role === 'user' || m.role === 'assistant') {
         const entry = { role: m.role, content: m.role === 'assistant' ? window.AlorenGen.history(m) : m.content };
         if (m.role === 'user' && useServerProxy && Array.isArray(m.attachments)) {
@@ -1916,11 +1939,13 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
             .filter(a => a && a.isImage && (a.dataUrl || a.url))
             .map(a => a.dataUrl || a.url)
             .slice(0, 4);
-          if (imgs.length) entry.images = imgs;
+          if (imgs.length) entry.images = manyImages ? await Promise.all(imgs.map(shrinkImage)) : imgs;
+          const names = m.attachments.filter(a => a && a.isImage).map(a => `№${++photoNumber} ${a.name}`);
+          if (names.length) entry.content = `${entry.content}\n[Прикреплённые картинки: ${names.join(', ')}]`.trim();
         }
         payloadMessages.push(entry);
       }
-    });
+    }
 
     streamAbortController = new AbortController();
     const startedAt = performance.now();
@@ -2260,7 +2285,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     if (!doc) return;
     btn.disabled = true;
     try {
-      await window.AlorenGen.save(doc);
+      await window.AlorenGen.save(doc, window.AlorenGen.photos(getActiveMessages()));
     } catch {
       btn.textContent = 'Не удалось создать файл';
     }
