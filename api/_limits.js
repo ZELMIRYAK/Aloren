@@ -19,14 +19,19 @@ function getUserId(req) {
   }
 }
 
-async function rpc(name, args, authorization) {
+async function rpc(name, args) {
   const url = (process.env.SUPABASE_URL || '').trim();
-  const key = (process.env.SUPABASE_ANON_KEY || '').trim();
-  if (!url || !key) return null;
+  // Секретный ключ: только на сервере, в браузер не передаётся
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!url || !key) {
+    console.warn('Лимиты: не задан SUPABASE_URL или SUPABASE_SERVICE_ROLE_KEY');
+    return null;
+  }
   try {
     const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
       method: 'POST',
-      headers: { apikey: key, Authorization: authorization || '', 'Content-Type': 'application/json' },
+      // Новые ключи sb_secret_ передаются только в apikey, старые JWT ещё и в Authorization
+      headers: { apikey: key, ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}), 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
       signal: AbortSignal.timeout(3000)
     });
@@ -53,8 +58,7 @@ export async function takeQuota(req, kind) {
   }
 
   const args = { p_user: userId, p_kind: kind };
-  const authorization = req.headers.get('authorization') || '';
-  const allowed = await rpc('take_quota', args, authorization);
+  const allowed = await rpc('take_quota', args);
   if (allowed === false) {
     return {
       ...noop,
@@ -64,11 +68,10 @@ export async function takeQuota(req, kind) {
       })
     };
   }
-  // If Supabase rejects the Clerk JWT (e.g. Third-Party Auth is not configured),
-  // keep chat available. Clerk authentication is still enforced by requireUser().
+  // If the quota storage is unavailable, keep chat available. Clerk authentication is still enforced by requireUser().
   if (allowed !== true) {
     console.warn('Лимиты: Supabase недоступен для проверки квоты; продолжаем без квоты');
     return noop;
   }
-  return { denied: null, refund: async () => { await rpc('refund_quota', args, authorization); } };
+  return { denied: null, refund: async () => { await rpc('refund_quota', args); } };
 }
