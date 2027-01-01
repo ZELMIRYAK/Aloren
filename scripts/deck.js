@@ -14,6 +14,15 @@
     orange: { ...BASE, dark: '382116', light: 'FAF6F0', card: 'F0E7DA', ink: '30251D', accent: 'D66A32', second: 'E4B34F' }
   };
   const ALIAS = { vintage: 'history', modern: 'blue', black: 'monochrome', minimal: 'monochrome' };
+  const DIRECTIONS = {
+    editorial: { font:'Georgia', bodyFont:'Aptos', accent:'B84B3A', second:'D2A45F' },
+    cinematic: { font:'Aptos Display', bodyFont:'Aptos', accent:'E7B84B', second:'8AA6B8' },
+    swiss: { font:'Arial', bodyFont:'Arial', accent:'E33B32', second:'222222' },
+    brutalist: { font:'Arial', bodyFont:'Arial', accent:'D8FF00', second:'FF4D24' },
+    organic: { font:'Georgia', bodyFont:'Aptos', accent:'477B5A', second:'D1A66A' },
+    technical: { font:'Aptos Display', bodyFont:'Aptos', accent:'18A9C9', second:'79C64B' }
+  };
+  const validHex = (v) => /^[0-9a-f]{6}$/i.test(String(v||'').replace(/^#/,''));
   const esc = (v) => String(v ?? '').trim();
   // Strip leaked schema labels before text reaches PowerPoint. Models sometimes
   // serialize a field name (for example, `title:`) as part of the visible value.
@@ -24,6 +33,7 @@
   const num = (v) => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.').replace(/[^\d.+-]/g, '')); return Number.isFinite(n) ? n : NaN; };
   const split = (p) => { const s = String(p || ''); const i = s.indexOf(':'); return i > 0 && i < 42 ? [s.slice(0, i).trim(), s.slice(i + 1).trim()] : ['', s.trim()]; };
   const pair = (p) => String(p || '').split('|').map(v => v.trim());
+  const item = (p) => { const raw=String(p||'').trim(); if(raw.includes('|')) { const [a,b]=pair(raw); return {lead:a||raw,body:b||''}; } const [a,b]=split(raw); return a ? {lead:a,body:b||''} : {lead:raw,body:''}; };
 
   const load = (src) => new Promise((resolve, reject) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
   async function crop(url, w, h, old = false) {
@@ -112,8 +122,17 @@
 
   function parse(text) {
     const source = String(text || ''), name = ((source.match(/^\s*theme\s*:\s*([\w-]+)/im) || [])[1] || 'blue').toLowerCase();
-    const theme = THEMES[ALIAS[name] || name] || THEMES.blue;
-    const slides = source.replace(/^\s*theme\s*:.*$/gim, '').split(/^---\s*$/m).map(part => {
+    const direction = ((source.match(/^\s*direction\s*:\s*([\w-]+)/im) || [])[1] || 'editorial').toLowerCase();
+    const theme = { ...(THEMES[ALIAS[name] || name] || THEMES.blue), ...(DIRECTIONS[direction] || {}) };
+    const paletteLine = (source.match(/^\s*palette\s*:\s*([^\n]+)/im) || [])[1];
+    if (paletteLine) {
+      const colors = paletteLine.split(/[;,|\s]+/).map(v=>v.replace(/^#/,'').toUpperCase()).filter(Boolean);
+      if (colors.length >= 6 && colors.slice(0,8).every(validHex)) {
+        const keys=['dark','light','paper','card','ink','muted','accent','second'];
+        keys.forEach((key,i)=>{ if(colors[i]) theme[key]=colors[i]; });
+      }
+    }
+    const slides = source.replace(/^\s*(?:theme|direction|palette)\s*:.*$/gim, '').split(/^---\s*$/m).map(part => {
       const s = { title: '', points: [], image: '', layout: '', photo: [], eyebrow: '', subtitle: '', source: '' };
       for (const raw of part.split('\n')) {
         const line = raw.trim().replace(/\*\*/g, ''); if (!line) continue;
@@ -150,12 +169,14 @@
     });
     const layouts = parsed.slides.map((s,i)=>infer(s,i));
     for (let i=1;i<layouts.length;i++) if (layouts[i]===layouts[i-1] && !['cover','section'].includes(layouts[i])) warnings.push({ level:'info', code:'repeated-layout', slide:i+1, message:'Два соседних слайда используют одинаковую композицию.' });
+    const counts = layouts.filter(x=>!['cover','section'].includes(x)).reduce((a,x)=>(a[x]=(a[x]||0)+1,a),{});
+    for (const [kind,count] of Object.entries(counts)) if (count>=4 && count/Math.max(1,layouts.length-1)>.4) warnings.push({level:'warning',code:'layout-overuse',message:`Композиция «${kind}» используется слишком часто (${count} слайдов).`});
     return warnings;
   }
 
   function infer(s, i) {
     const requested = s.layout;
-    const known = ['cover','section','agenda','cards','timeline','stats','hero','compare','chart','quote','list','process','matrix','statement','roadmap','gallery','pillars','image'];
+    const known = ['cover','section','agenda','cards','timeline','stats','hero','compare','chart','quote','list','process','matrix','statement','roadmap','gallery','pillars','image','split','poster','editorial','bento'];
     if (i === 0) return 'cover';
     if (known.includes(requested) && requested !== 'cover') {
       if (requested === 'chart' && !s.points.some(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) return 'stats';
@@ -238,7 +259,6 @@
       rule(M,1.48,.68,t.accent,.045);
       if (s.subtitle) put(s.subtitle,M,1.57,width,.22,{fontSize:9.5,minFontSize:8,color:t.muted,valign:'mid'});
     };
-    const item = (p) => { const raw=String(p||''); const [a,b]=raw.includes('|')?pair(raw):split(raw); return { lead:a || raw, body:b || '' }; };
     const addPanel = (x,y,w,h,color=t.card) => shape('roundRect',x,y,w,h,color,{rectRadius:.08,_alorenRole:'container'});
 
     const L = {
@@ -304,6 +324,44 @@
       roadmap(s) {
         title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.95, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer();
       },
+      split(s, img) {
+        slide.background={color:t.paper};
+        shape('rect',5.05,0,4.95,H,t.dark,{_alorenRole:'background'});
+        if(img) addImage(img.data,{x:5.22,y:.18,w:4.6,h:5.26},'split-feature-image');
+        else { shape('ellipse',6.05,.75,3.2,3.2,t.accent); shape('ellipse',7.0,2.1,2.1,2.1,t.second); }
+        put(s.eyebrow?.toUpperCase()||'FEATURE',M,.62,3.9,.22,{fontSize:8,bold:true,charSpacing:2,color:t.accent});
+        head(s.title,M,1.18,3.95,1.75,{fontSize:s.title.length>46?27:35,minFontSize:21,color:t.ink,valign:'mid'});
+        rule(M,3.12,.72,t.accent,.055);
+        if(s.subtitle) put(s.subtitle,M,3.34,3.75,.65,{fontSize:13,color:t.muted,valign:'top'});
+        const items=s.points.slice(0,2); items.forEach((p,i)=>{const v=item(p),y=4.18+i*.52; head(v.lead,M,y,3.65,.24,{fontSize:10.5,color:t.ink}); if(v.body) put(v.body,M,y+.22,3.7,.3,{fontSize:8.5,color:t.muted});});
+        footer(currentPage,false);
+      },
+      poster(s, img) {
+        slide.background={color:t.dark};
+        if(img) addImage(img.data,{x:0,y:0,w:W,h:H},'poster-background');
+        shape('rect',0,0,W,H,t.dark,{transparency:img?28:0,_alorenRole:'background'});
+        shape('rect',0,0,.16,H,t.accent,{_alorenRole:'decoration'});
+        put(s.eyebrow?.toUpperCase()||'ALOREN / FEATURE',.78,.62,6,.22,{fontSize:8,bold:true,charSpacing:2.2,color:t.second});
+        head(s.title,.78,1.38,8.35,2.15,{fontSize:s.title.length>55?34: s.title.length>34?43:53,minFontSize:27,color:'FFFFFF',valign:'mid'});
+        rule(.8,3.78,1.05,t.accent,.07);
+        if(s.subtitle||s.points[0]) put(s.subtitle||s.points[0],.82,4.08,7.2,.62,{fontSize:15,color:'F0F1F4',valign:'top'});
+        footer(currentPage,true);
+      },
+      editorial(s) {
+        slide.background={color:t.paper};
+        put(s.eyebrow?.toUpperCase()||'FIELD NOTES',M,.48,4,.2,{fontSize:8,bold:true,charSpacing:2,color:t.accent});
+        head(String(currentPage).padStart(2,'0'),8.55,.35,.8,.75,{fontSize:38,color:t.card,align:'right'});
+        head(s.title,M,1.0,4.1,2.05,{fontSize:s.title.length>42?31:42,minFontSize:24,color:t.ink,valign:'mid'});
+        rule(M,3.18,.78,t.accent,.06);
+        if(s.subtitle) put(s.subtitle,M,3.42,3.65,.7,{fontSize:13,color:t.muted,valign:'top'});
+        const items=s.points.slice(0,4), x=5.0, top=1.0, step=Math.min(.94,3.75/Math.max(1,items.length));
+        items.forEach((p,i)=>{const v=item(p),y=top+i*step; head(String(i+1).padStart(2,'0'),x,y,.48,.28,{fontSize:10,color:t.accent}); head(v.lead,x+.62,y,3.55,.32,{fontSize:13.5,color:t.ink}); if(v.body) put(v.body,x+.62,y+.36,3.55,Math.max(.32,step-.4),{fontSize:10.5,color:t.muted,valign:'top'}); if(i<items.length-1) rule(x+.62,y+step-.06,3.4,t.card,.018);});
+        footer();
+      },
+      bento(s) {
+        title(s); const items=s.points.slice(0,4), positions=[{x:M,y:1.9,w:4.35,h:1.35},{x:5.18,y:1.9,w:4.2,h:1.35},{x:M,y:3.48,w:2.75,h:1.3},{x:3.78,y:3.48,w:5.6,h:1.3}];
+        items.forEach((p,i)=>{const q=positions[i],v=item(p); addPanel(q.x,q.y,q.w,q.h,i%2?t.paper:t.card); put(String(i+1).padStart(2,'0'),q.x+.18,q.y+.16,.42,.2,{fontSize:9,bold:true,color:t.accent}); head(v.lead,q.x+.18,q.y+.48,q.w-.36,.34,{fontSize:i===0?17:14,color:t.ink}); if(v.body) put(v.body,q.x+.18,q.y+.86,q.w-.36,Math.max(.25,q.h-.96),{fontSize:10.5,color:t.muted,valign:'top'});}); footer();
+      },
       gallery(s, images = []) {
         title(s); const pics=images.slice(0,3), n=pics.length; if(!n) return L.cards(s); const widths=n===1?[8.7]:n===2?[4.25,4.25]:[2.85,2.85,2.85]; let x=M; pics.forEach((p,i)=>{addImage(p.data,{x,y:1.85,w:widths[i],h:2.55},`gallery-photo-${i+1}`); x+=widths[i]+.35;}); if(s.points.length) put(s.points.join('   •   '),M,4.62,8.7,.35,{fontSize:11,color:t.muted}); footer();
       },
@@ -318,13 +376,15 @@
       slideElements=[]; slide=deck.addSlide(); slide.background={color:t.light};
       const photoQuery=s.image || (isCover ? s.title : '');
       let img=null, galleryImages=[], userImage=null;
-      const needsPhoto=!!photoQuery && (isCover || ['image','gallery'].includes(kind));
-      if(needsPhoto && imageCount<8){try{img=await getPhoto(photoQuery,isCover?4.75:4.05,isCover?H:3.45,t.old);if(img)imageCount++;}catch(_){}}
-      if(s.photo?.length){const urls=s.photo.map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);for(const url of urls){if(kind==='gallery'){const p=await own(url,2.8,2.7);if(p)galleryImages.push(p);}else if(!userImage){userImage=await own(url,isCover?4.75:4.05,isCover?H:3.45,true);}}}
+      const needsPhoto=!!photoQuery && (isCover || ['image','gallery','split','poster'].includes(kind));
+      if(needsPhoto && imageCount<10){try{const box=kind==='poster'?{w:W,h:H}:kind==='split'?{w:4.6,h:5.26}:isCover?{w:4.75,h:H}:{w:4.05,h:3.45};img=await getPhoto(photoQuery,box.w,box.h,t.old);if(img)imageCount++;}catch(_){}}
+      if(s.photo?.length){const urls=s.photo.map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);for(const url of urls){if(kind==='gallery'){const p=await own(url,2.8,2.7);if(p)galleryImages.push(p);}else if(!userImage){const box=kind==='poster'?{w:W,h:H}:kind==='split'?{w:4.6,h:5.26}:isCover?{w:4.75,h:H}:{w:4.05,h:3.45};userImage=await own(url,box.w,box.h,true);}}}
       if(kind==='cover') L.cover(s,userImage || img);
       else if(kind==='image' && (userImage || img)) L.image(s,userImage || img);
       else if(kind==='image') L.list(s);
-      else if(kind==='gallery') L.gallery(s,galleryImages);
+      else if(kind==='gallery') L.gallery(s,galleryImages.length?galleryImages:(img?[img]:[]));
+      else if(kind==='split') L.split(s,userImage || img);
+      else if(kind==='poster') L.poster(s,userImage || img);
       else (L[kind]||L.cards)(s);
       if(!['cover','section','quote','statement'].includes(kind) && s.source){put(`Источник: ${s.source}`,M,5.08,8.2,.15,{fontSize:6.5,color:'87909D'});}
       // Record structural warnings for downstream QA/debugging.
@@ -346,6 +406,6 @@
     return output;
   }
 
-  const api={build,parse,infer,validate,auditLayout,estimateText,THEMES};
+  const api={build,parse,infer,validate,auditLayout,estimateText,parseItem:item,THEMES,DIRECTIONS};
   if(typeof module!=='undefined') module.exports=api; else window.AlorenDeck=api;
 })();
