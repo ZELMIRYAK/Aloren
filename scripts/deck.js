@@ -15,6 +15,12 @@
   };
   const ALIAS = { vintage: 'history', modern: 'blue', black: 'monochrome', minimal: 'monochrome' };
   const esc = (v) => String(v ?? '').trim();
+  // Strip leaked schema labels before text reaches PowerPoint. Models sometimes
+  // serialize a field name (for example, `title:`) as part of the visible value.
+  const cleanText = (value) => String(value ?? '').trim()
+    .replace(/^(?:title|subtitle|eyebrow|source|description|heading)\s*:\s*/i, '')
+    .replace(/^['\"“”](.*)['\"“”]$/, '$1')
+    .trim();
   const num = (v) => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.').replace(/[^\d.+-]/g, '')); return Number.isFinite(n) ? n : NaN; };
   const split = (p) => { const s = String(p || ''); const i = s.indexOf(':'); return i > 0 && i < 42 ? [s.slice(0, i).trim(), s.slice(i + 1).trim()] : ['', s.trim()]; };
   const pair = (p) => String(p || '').split('|').map(v => v.trim());
@@ -59,15 +65,17 @@
       const s = { title: '', points: [], image: '', layout: '', photo: [], eyebrow: '', subtitle: '', source: '' };
       for (const raw of part.split('\n')) {
         const line = raw.trim().replace(/\*\*/g, ''); if (!line) continue;
-        const key = line.match(/^(image|photo|layout|big|eyebrow|subtitle|source):\s*(.+)/i);
+        const key = line.match(/^(title|image|photo|layout|big|eyebrow|subtitle|source):\s*(.*)$/i);
         if (key) {
-          const k = key[1].toLowerCase(), v = key[2].trim();
-          if (k === 'big') { s.layout = 'hero'; s.points.unshift(v); }
+          const k = key[1].toLowerCase(), v = cleanText(key[2]);
+          if (k === 'big') { s.layout = 'hero'; if (v) s.points.unshift(v); }
           else if (k === 'photo') s.photo = (v.match(/\d+/g) || []).map(Number);
-          else s[k] = k === 'layout' ? v.toLowerCase() : v;
+          else if (k === 'layout') s.layout = v.toLowerCase();
+          else if (k === 'title') { if (v) s.title = v; }
+          else s[k] = v;
           continue;
         }
-        const value = line.replace(/^(#+|[-•*]|\d+\.)\s+/, '').trim();
+        const value = cleanText(line.replace(/^(#+|[-•*]|\d+\.)\s+/, '').trim());
         if (!value) continue;
         if (!s.title) s.title = value; else s.points.push(value);
       }
@@ -124,7 +132,7 @@
     const put = (value, x, y, w, h, o = {}) => {
       const opts = { x, y, w, h, margin: 0, color: t.ink, fontFace: t.bodyFont, fontSize: 13, valign: 'mid', breakLine: false, fit: 'shrink', paraSpaceAfterPt: 5, isTextBox: true, ...o };
       slide.addText(value, opts);
-      if (x < -0.01 || y < -0.01 || x + w > W + .02 || y + h > H + .02) diagnostics.push({ slide: diagnostics.length + 1, issue: 'Элемент выходит за границы слайда' });
+      if (x < -0.01 || y < -0.01 || x + w > W + .02 || y + h > H + .02) diagnostics.push({ slide: currentPage, issue: 'Элемент выходит за границы слайда' });
     };
     const head = (v,x,y,w,h,o={}) => put(v,x,y,w,h,{ fontFace:t.font, bold:true, breakLine:false, ...o });
     const rule = (x,y,w,color=t.accent,h=.045) => shape('rect',x,y,w,h,color);
@@ -136,7 +144,7 @@
       rule(M,1.37,.68,t.accent,.045);
       if (s.subtitle) put(s.subtitle,M,1.49,width,.28,{fontSize:10,color:t.muted});
     };
-    const item = (p) => { const [a,b] = split(p); return { lead:a || p, body:b || '' }; };
+    const item = (p) => { const raw=String(p||''); const [a,b]=raw.includes('|')?pair(raw):split(raw); return { lead:a || raw, body:b || '' }; };
     const addPanel = (x,y,w,h,color=t.card) => shape('roundRect',x,y,w,h,color,{rectRadius:.08});
 
     const L = {
@@ -154,59 +162,59 @@
         put(s.eyebrow || 'РАЗДЕЛ',.78,1.05,3,.25,{fontSize:9,bold:true,charSpacing:2,color:t.second});
         head(s.title,.78,1.55,8.0,1.65,{fontSize:s.title.length>35?35:46,color:'FFFFFF',valign:'mid'});
         if(s.points[0]) put(s.points[0],.82,3.55,6.6,.7,{fontSize:17,color:'D7DEE8'});
-        put('—',.8,4.65,.5,.4,{fontSize:26,color:t.accent}); footer(0,true);
+        put('—',.8,4.65,.5,.4,{fontSize:26,color:t.accent}); footer(currentPage,true);
       },
       agenda(s) {
         title(s,8.7); const items=s.points.slice(0,8), cols=items.length>4?2:1, rows=Math.ceil(items.length/cols), cw=(8.75-(cols-1)*.35)/cols, rh=Math.min(3.55/rows,.88);
-        items.forEach((p,i)=>{const c=Math.floor(i/rows),r=i%rows,x=M+c*(cw+.35),y=1.72+r*rh; rule(x,y,.38,t.accent,.035); head(String(i+1).padStart(2,'0'),x,y+.12,.45,.3,{fontSize:12,color:t.accent}); put(p,x+.65,y+.06,cw-.72,rh-.12,{fontSize:15,bold:true});}); footer(0);
+        items.forEach((p,i)=>{const c=Math.floor(i/rows),r=i%rows,x=M+c*(cw+.35),y=1.72+r*rh; rule(x,y,.38,t.accent,.035); head(String(i+1).padStart(2,'0'),x,y+.12,.45,.3,{fontSize:12,color:t.accent}); put(p,x+.65,y+.06,cw-.72,rh-.12,{fontSize:15,bold:true});}); footer();
       },
       cards(s) {
         title(s); const items=s.points.slice(0,4), n=items.length, gap=.2, cw=(8.75-gap*(n-1))/n;
-        items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); addPanel(x,1.78,cw,3.02); put(String(i+1).padStart(2,'0'),x+.2,2.0,.55,.3,{fontSize:11,bold:true,color:t.accent}); rule(x+.2,2.48,.42,i%2?t.second:t.accent,.04); head(v.lead,x+.2,2.75,cw-.4,.65,{fontSize: n===4?15:17}); if(v.body) put(v.body,x+.2,3.52,cw-.4,1.02,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer(0);
+        items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); addPanel(x,1.78,cw,3.02); put(String(i+1).padStart(2,'0'),x+.2,2.0,.55,.3,{fontSize:11,bold:true,color:t.accent}); rule(x+.2,2.48,.42,i%2?t.second:t.accent,.04); head(v.lead,x+.2,2.75,cw-.4,.65,{fontSize: n===4?15:17}); if(v.body) put(v.body,x+.2,3.52,cw-.4,1.02,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer();
       },
       timeline(s) {
         title(s); const items=s.points.slice(0,5), n=items.length, cw=8.72/n, yline=2.45; rule(M,yline+.15,8.72,t.second,.035);
-        items.forEach((p,i)=>{const x=M+i*cw,v=item(p); dot(i+1,x+cw/2-.17,yline,.34,i%2?t.second:t.accent); head(v.lead,x+.04,1.72,cw-.08,.48,{fontSize:14,color:t.accent,align:'center'}); head(v.body || '',x+.08,3.0,cw-.16,1.35,{fontSize:12.5,align:'center',valign:'top'}); }); footer(0);
+        items.forEach((p,i)=>{const x=M+i*cw,v=item(p); dot(i+1,x+cw/2-.17,yline,.34,i%2?t.second:t.accent); head(v.lead,x+.04,1.72,cw-.08,.48,{fontSize:14,color:t.accent,align:'center'}); head(v.body || '',x+.08,3.0,cw-.16,1.35,{fontSize:12.5,align:'center',valign:'top'}); }); footer();
       },
       stats(s) {
         title(s); const rows=s.points.filter(p=>p.includes('|')).slice(0,4), n=rows.length || s.points.length, gap=.22, cw=(8.75-gap*(n-1))/n;
-        (rows.length?rows:s.points).forEach((p,i)=>{const [big,caption]=pair(p.includes('|')?p:`${p}|`),x=M+i*(cw+gap); if(i===0&&n>=3){head(big,x,1.75,cw,1.55,{fontSize:51,color:t.accent,valign:'mid'});rule(x,3.43,.55,t.accent,.06);put(caption,x,3.68,cw,1.0,{fontSize:13,color:t.muted,valign:'top'});} else {addPanel(x,2.0,cw,2.65);head(big,x+.2,2.38,cw-.4,.85,{fontSize:32,color:i%2?t.second:t.accent,align:'center'});put(caption,x+.2,3.4,cw-.4,.85,{fontSize:12,color:t.muted,align:'center'});} }); footer(0);
+        (rows.length?rows:s.points).forEach((p,i)=>{const [big,caption]=pair(p.includes('|')?p:`${p}|`),x=M+i*(cw+gap); if(i===0&&n>=3){head(big,x,1.75,cw,1.55,{fontSize:big.length>8?24:big.length>5?26:43,color:t.accent,valign:'mid'});rule(x,3.43,.55,t.accent,.06);put(caption,x,3.68,cw,1.0,{fontSize:13,color:t.muted,valign:'top'});} else {addPanel(x,2.0,cw,2.65);head(big,x+.2,2.38,cw-.4,.85,{fontSize:32,color:i%2?t.second:t.accent,align:'center'});put(caption,x+.2,3.4,cw-.4,.85,{fontSize:12,color:t.muted,align:'center'});} }); footer();
       },
       hero(s) {
-        title(s); const p=s.points[0]||'', [big,caption]=pair(p); head(big||p,M,1.72,4.8,2.0,{fontSize:big.length>8?49:66,color:t.accent,valign:'mid'}); rule(M,3.82,.8,t.accent,.06); put(caption||s.points.slice(1).join(' '),M,4.05,4.9,.75,{fontSize:15,color:t.muted,valign:'top'}); if(s.points[1]&&caption) put(s.points.slice(1).join('\n'),6.0,2.0,3.1,2.3,{fontSize:14,color:t.ink,valign:'mid'}); footer(0);
+        title(s); const p=s.points[0]||'', [big,caption]=pair(p); head(big||p,M,1.72,4.8,2.0,{fontSize:big.length>8?49:66,color:t.accent,valign:'mid'}); rule(M,3.82,.8,t.accent,.06); put(caption||s.points.slice(1).join(' '),M,4.05,4.9,.75,{fontSize:15,color:t.muted,valign:'top'}); if(s.points[1]&&caption) put(s.points.slice(1).join('\n'),6.0,2.0,3.1,2.3,{fontSize:14,color:t.ink,valign:'mid'}); footer();
       },
       compare(s) {
         title(s); const rows=s.points.filter(p=>p.includes('|')).map(pair); if(!rows.length) return L.cards(s);
         const left=rows[0][0]||'Вариант A',right=rows[0][1]||'Вариант B';
-        [0,1].forEach(c=>{const x=M+c*4.42,accent=c?t.second:t.accent; addPanel(x,1.72,4.15,3.15); shape('rect',x,1.72,4.15,.62,accent); head(c?right:left,x+.2,1.82,3.75,.4,{fontSize:17,color:'FFFFFF',align:'center'}); rows.slice(1,5).forEach((r,i)=>{const y=2.62+i*.52; dot(i+1,x+.2,y,.28,accent); put(r[c]||'',x+.65,y-.01,3.25,.4,{fontSize:12.5,color:t.ink});});}); footer(0);
+        [0,1].forEach(c=>{const x=M+c*4.42,accent=c?t.second:t.accent; addPanel(x,1.72,4.15,3.15); shape('rect',x,1.72,4.15,.62,accent); head(c?right:left,x+.2,1.82,3.75,.4,{fontSize:17,color:'FFFFFF',align:'center'}); rows.slice(1,5).forEach((r,i)=>{const y=2.62+i*.52; dot(i+1,x+.2,y,.28,accent); put(r[c]||'',x+.65,y-.01,3.25,.4,{fontSize:12.5,color:t.ink});});}); footer();
       },
       chart(s) {
         title(s); const rows=s.points.map(pair).filter(r=>r.length>1&&Number.isFinite(num(r[1]))).slice(0,8); if(!rows.length) return L.stats(s);
-        slide.addChart('bar',[{name:s.title,labels:rows.map(r=>r[0]),values:rows.map(r=>num(r[1]))}],{x:.78,y:1.65,w:8.45,h:3.55,catAxisLabelFontFace:t.bodyFont,catAxisLabelFontSize:10,catAxisLabelColor:t.muted,valAxisLabelColor:t.muted,valAxisLabelFontSize:8,valGridLine:{color:'E2E6EB',width:.6},chartColors:[t.accent],showValue:true,dataLabelPosition:'outEnd',dataLabelColor:t.ink,dataLabelFormatCode:'0.##',showLegend:false,showTitle:false,showCatName:false,showSerName:false,valAxisMinVal:0,showBorder:false}); footer(0);
+        slide.addChart('bar',[{name:s.title,labels:rows.map(r=>r[0]),values:rows.map(r=>num(r[1]))}],{x:.78,y:1.65,w:8.45,h:3.55,catAxisLabelFontFace:t.bodyFont,catAxisLabelFontSize:10,catAxisLabelColor:t.muted,valAxisLabelColor:t.muted,valAxisLabelFontSize:8,valGridLine:{color:'E2E6EB',width:.6},chartColors:[t.accent],showValue:true,dataLabelPosition:'outEnd',dataLabelColor:t.ink,dataLabelFormatCode:'0.##',showLegend:false,showTitle:false,showCatName:false,showSerName:false,valAxisMinVal:0,showBorder:false}); footer();
       },
       quote(s) {
-        slide.background={color:t.dark}; put('“',.72,.72,1.0,1.0,{fontFace:'Georgia',fontSize:72,color:t.accent}); head(s.points[0]||s.title,.9,1.65,8.1,2.0,{fontFace:'Georgia',fontSize:27,color:'FFFFFF',italic:true,align:'center',valign:'mid'}); put(s.points[1]||'',1.2,4.1,7.6,.35,{fontSize:12,color:t.second,align:'center',bold:true}); if(s.source) put(s.source,1.2,4.52,7.6,.25,{fontSize:8,color:'C6CBD3',align:'center'}); footer(0,true);
+        slide.background={color:t.dark}; put('“',.72,.72,1.0,1.0,{fontFace:'Georgia',fontSize:72,color:t.accent}); head(s.points[0]||s.title,.9,1.65,8.1,2.0,{fontFace:'Georgia',fontSize:27,color:'FFFFFF',italic:true,align:'center',valign:'mid'}); put(s.points[1]||'',1.2,4.1,7.6,.35,{fontSize:12,color:t.second,align:'center',bold:true}); if(s.source) put(s.source,1.2,4.52,7.6,.25,{fontSize:8,color:'C6CBD3',align:'center'}); footer(currentPage,true);
       },
       list(s) {
-        title(s,8.7); const items=s.points.slice(0,6), h=3.45/Math.max(items.length,1); items.forEach((p,i)=>{const v=item(p),y=1.65+i*h; dot(i+1,M,y+.06,.34,i%2?t.second:t.accent); head(v.lead,M+.58,y,2.05,.34,{fontSize:13}); put(v.body||v.lead,M+2.7,y,5.95,h-.06,{fontSize:12.5,color:t.muted,valign:'top'}); }); footer(0);
+        title(s,8.7); const items=s.points.slice(0,6), h=3.45/Math.max(items.length,1); items.forEach((p,i)=>{const v=item(p),y=1.65+i*h; dot(i+1,M,y+.06,.34,i%2?t.second:t.accent); head(v.lead,M+.58,y,2.05,.34,{fontSize:13}); put(v.body||v.lead,M+2.7,y,5.95,h-.06,{fontSize:12.5,color:t.muted,valign:'top'}); }); footer();
       },
       process(s) {
-        title(s); const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); put(String(i+1).padStart(2,'0'),x,1.85,.7,.4,{fontSize:16,bold:true,color:t.accent}); rule(x,2.35,cw-.18,i%2?t.second:t.accent,.06); head(v.lead,x,2.65,cw-.12,.62,{fontSize:14}); if(v.body) put(v.body,x,3.42,cw-.12,1.1,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer(0);
+        title(s); const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); put(String(i+1).padStart(2,'0'),x,1.85,.7,.4,{fontSize:16,bold:true,color:t.accent}); rule(x,2.35,cw-.18,i%2?t.second:t.accent,.06); head(v.lead,x,2.65,cw-.12,.62,{fontSize:14}); if(v.body) put(v.body,x,3.42,cw-.12,1.1,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer();
       },
       matrix(s) {
-        title(s); const items=s.points.slice(0,6), cols=items.length>4?3:2, rows=Math.ceil(items.length/cols), gap=.18, cw=(8.75-gap*(cols-1))/cols, rh=3.35/rows; items.forEach((p,i)=>{const c=i%cols,r=Math.floor(i/cols),x=M+c*(cw+gap),y=1.65+r*rh,v=item(p); addPanel(x,y,cw,rh-.14); put(String(i+1).padStart(2,'0'),x+.16,y+.14,.45,.23,{fontSize:9,bold:true,color:t.accent}); head(v.lead,x+.16,y+.48,cw-.32,.38,{fontSize:13}); if(v.body) put(v.body,x+.16,y+.91,cw-.32,Math.max(.35,rh-1.05),{fontSize:10.5,color:t.muted,valign:'top'}); }); footer(0);
+        title(s); const items=s.points.slice(0,6), cols=items.length>4?3:2, rows=Math.ceil(items.length/cols), gap=.18, cw=(8.75-gap*(cols-1))/cols, rh=3.35/rows; items.forEach((p,i)=>{const c=i%cols,r=Math.floor(i/cols),x=M+c*(cw+gap),y=1.65+r*rh,v=item(p); addPanel(x,y,cw,rh-.14); put(String(i+1).padStart(2,'0'),x+.16,y+.14,.45,.23,{fontSize:9,bold:true,color:t.accent}); head(v.lead,x+.16,y+.48,cw-.32,.38,{fontSize:13}); if(v.body) put(v.body,x+.16,y+.91,cw-.32,Math.max(.35,rh-1.05),{fontSize:10.5,color:t.muted,valign:'top'}); }); footer();
       },
       statement(s) {
-        slide.background={color:t.dark}; put(s.eyebrow||'ГЛАВНАЯ МЫСЛЬ',.8,1.0,4,.22,{fontSize:9,charSpacing:2,bold:true,color:t.second}); head(s.title,.8,1.55,8.3,1.7,{fontSize:s.title.length>65?29:39,color:'FFFFFF',valign:'mid'}); if(s.points[0]) put(s.points[0],.84,3.7,7.5,.75,{fontSize:16,color:'D8DEE8',valign:'top'}); rule(.84,4.72,1.0,t.accent,.07); footer(0,true);
+        slide.background={color:t.dark}; put(s.eyebrow||'ГЛАВНАЯ МЫСЛЬ',.8,1.0,4,.22,{fontSize:9,charSpacing:2,bold:true,color:t.second}); head(s.title,.8,1.55,8.3,1.7,{fontSize:s.title.length>65?29:39,color:'FFFFFF',valign:'mid'}); if(s.points[0]) put(s.points[0],.84,3.7,7.5,.75,{fontSize:16,color:'D8DEE8',valign:'top'}); rule(.84,4.72,1.0,t.accent,.07); footer(currentPage,true);
       },
       roadmap(s) {
-        title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.8, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer(0);
+        title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.8, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer();
       },
       gallery(s, images = []) {
-        title(s); const pics=images.slice(0,3), n=pics.length; if(!n) return L.cards(s); const widths=n===1?[8.7]:n===2?[4.25,4.25]:[2.85,2.85,2.85]; let x=M; pics.forEach((p,i)=>{slide.addImage({data:p.data,x,y:1.72,w:widths[i],h:2.7}); x+=widths[i]+.35;}); if(s.points.length) put(s.points.join('   •   '),M,4.62,8.7,.35,{fontSize:11,color:t.muted}); footer(0);
+        title(s); const pics=images.slice(0,3), n=pics.length; if(!n) return L.cards(s); const widths=n===1?[8.7]:n===2?[4.25,4.25]:[2.85,2.85,2.85]; let x=M; pics.forEach((p,i)=>{slide.addImage({data:p.data,x,y:1.72,w:widths[i],h:2.7}); x+=widths[i]+.35;}); if(s.points.length) put(s.points.join('   •   '),M,4.62,8.7,.35,{fontSize:11,color:t.muted}); footer();
       },
       image(s, img) {
-        title(s,4.4); if(img) slide.addImage({data:img.data,x:5.35,y:1.65,w:4.05,h:3.45}); const items=s.points.slice(0,4); items.forEach((p,i)=>{const v=item(p),y=1.72+i*.78; put(String(i+1).padStart(2,'0'),M,y,.45,.28,{fontSize:11,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:13}); if(v.body) put(v.body,M+.58,y+.36,3.85,.38,{fontSize:10.5,color:t.muted,valign:'top'});}); footer(0);
+        title(s,4.4); if(img) slide.addImage({data:img.data,x:5.35,y:1.65,w:4.05,h:3.45}); const items=s.points.slice(0,4); items.forEach((p,i)=>{const v=item(p),y=1.72+i*.78; put(String(i+1).padStart(2,'0'),M,y,.45,.28,{fontSize:11,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:13}); if(v.body) put(v.body,M+.58,y+.36,3.85,.38,{fontSize:10.5,color:t.muted,valign:'top'});}); footer();
       }
     };
 
