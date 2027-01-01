@@ -73,14 +73,15 @@ export default async function handler(req) {
       chat && typeof chat.id === 'string' && chat.id.length <= 128 &&
       Array.isArray(chat.messages)
     );
-    const ids = chats.map(chat => chat.id);
-    const staleFilter = ids.length
-      ? 'chat_id=not.in.(' + ids.map(id => '"' + id.replace(/"/g, '\\"') + '"').join(',') + ')'
-      : 'user_id=eq.' + encodeURIComponent(userId);
-    const cleanup = await supabaseRequest(req, 'chat_history?' + staleFilter, { method: 'DELETE' });
-    if (!cleanup.ok) {
-      console.error('Cloud history cleanup failed:', cleanup.status);
-      return json({ error: 'Не удалось обновить облачную историю.' }, 502);
+    // Удаляем только то, что пользователь удалил явно
+    const deleted = (Array.isArray(body.deleted) ? body.deleted : [])
+      .filter(id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id)).slice(0, 100);
+    if (deleted.length) {
+      const cleanup = await supabaseRequest(req, 'chat_history?chat_id=in.(' + deleted.join(',') + ')', { method: 'DELETE' });
+      if (!cleanup.ok) {
+        console.error('Cloud history cleanup failed:', cleanup.status);
+        return json({ error: 'Не удалось обновить облачную историю.' }, 502);
+      }
     }
     if (!chats.length) return json({ saved: 0 });
 
