@@ -50,7 +50,7 @@ export default async function handler(req) {
   const quota = await takeQuota(req, 'file');
   if (quota.denied) return quota.denied;
   try {
-    const { type, query, url, ping } = await req.json();
+    const { type, query, url, ping, orientation } = await req.json();
     const unsplash = (process.env.UNSPLASH_ACCESS_KEY || '').trim();
     const auth = { headers: { Authorization: `Client-ID ${unsplash}` } };
 
@@ -75,19 +75,32 @@ export default async function handler(req) {
         const license = meta.LicenseShortName?.value;
         const url = i.thumburl || i.url;
         return { kind: 'image', url, name: decodeURIComponent(new URL(url).pathname.split('/').pop()),
-          author: license ? `${author} (${license})` : author, authorUrl: i.descriptionurl };
+          width: i.width || null, height: i.height || null, alt: p.title || q,
+          author: license ? `${author} (${license})` : author, authorUrl: i.descriptionurl,
+          source: 'Wikimedia Commons', sourceUrl: i.descriptionurl };
       }) });
     }
 
     if (type === 'image') {
       if (!unsplash) return json({ error: 'Не задан UNSPLASH_ACCESS_KEY' }, 500);
-      const res = await fetch(`https://api.unsplash.com/search/photos?per_page=3&lang=ru&query=${encodeURIComponent(q)}`, auth);
+      const imageOrientation = ['landscape', 'portrait', 'squarish'].includes(orientation) ? orientation : 'landscape';
+      const params = new URLSearchParams({ per_page: '6', lang: 'ru', query: q, orientation: imageOrientation, content_filter: 'high' });
+      const res = await fetch(`https://api.unsplash.com/search/photos?${params}`, auth);
       if (!res.ok) return json({ error: `Unsplash: ${res.status}` }, 502);
       const data = await res.json();
-      return json({ files: data.results.map((p) => ({
-        kind: 'image', url: p.urls.regular, name: `unsplash-${p.id}.jpg`, ping: p.links.download_location,
-        author: p.user.name, authorUrl: p.user.links.html + UTM,
-        source: 'Unsplash', sourceUrl: p.links.html + UTM
+      return json({ files: (data.results || []).map((p) => ({
+        kind: 'image',
+        url: p.urls.raw || p.urls.regular,
+        name: `unsplash-${p.id}.jpg`,
+        ping: p.links.download_location,
+        width: p.width,
+        height: p.height,
+        alt: p.alt_description || p.description || q,
+        description: p.description || p.alt_description || '',
+        author: p.user.name,
+        authorUrl: p.user.links.html + UTM,
+        source: 'Unsplash',
+        sourceUrl: p.links.html + UTM
       })) });
     }
 
