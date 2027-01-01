@@ -65,6 +65,13 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const html = (msg) => (msg.docs || []).map((d, i) => `<div class="found-file"><button type="button" class="file-btn" data-gen="${esc(msg.id)}" data-index="${i}">⬇ ${esc(d.name)}</button></div>`).join('');
 
+  // Без точного типа Android принимает документы Office за архивы и дописывает .zip
+  const OFFICE = 'application/vnd.openxmlformats-officedocument.';
+  const TYPES = { docx: `${OFFICE}wordprocessingml.document`, xlsx: `${OFFICE}spreadsheetml.sheet`, pptx: `${OFFICE}presentationml.presentation`,
+    pdf: 'application/pdf', zip: 'application/zip', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json', html: 'text/html',
+    doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+  const typed = (blob, name) => new Blob([blob], { type: TYPES[name.split('.').pop().toLowerCase()] || 'application/octet-stream' });
+
   async function save(doc) {
     let blob;
     if (/\.zip$/i.test(doc.name)) {
@@ -76,7 +83,7 @@
       blob = await build(doc.name, doc.parts[0].text);
     }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = URL.createObjectURL(typed(blob, doc.name));
     a.download = doc.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -88,5 +95,5 @@
   const history = (m) => [m.content, ...(m.docs || []).flatMap((d) => d.parts.map((p) =>
     `<<<FILE:${/\.zip$/i.test(d.name) ? `${d.name}/` : ''}${p.name}>>>\n${p.text}\n<<<END>>>`))].join('\n');
 
-  window.AlorenGen = { extract, html, save, prompt, history };
+  window.AlorenGen = { extract, html, save, prompt, history, typed };
 })();

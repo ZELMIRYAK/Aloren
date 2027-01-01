@@ -2276,7 +2276,7 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'download', url: fileUrl, ping: filePing }) });
       if (!res.ok) throw new Error();
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(await res.blob());
+      link.href = URL.createObjectURL(window.AlorenGen.typed(await res.blob(), fileName));
       link.download = fileName;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10000);
