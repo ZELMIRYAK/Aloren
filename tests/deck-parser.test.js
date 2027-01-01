@@ -31,3 +31,8 @@ test('accepts a legacy plain-text heading', () => {
   assert.equal(parsed.slides[0].title, 'Обычный заголовок');
   assert.deepEqual(parsed.slides[0].points, ['Первый тезис']);
 });
+
+test('does not mistake three label-description rows for a comparison slide', () => {
+  const parsed = deck.parse(`---\ntitle: Три главных героя\n- Коржик | Активный котёнок\n- Компот | Рассудительный котёнок\n- Карамелька | Младшая сестра`);
+  assert.equal(deck.infer(parsed.slides[0], 1), 'cards');
+});
