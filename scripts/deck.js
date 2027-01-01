@@ -26,36 +26,80 @@
   const pair = (p) => String(p || '').split('|').map(v => v.trim());
 
   const load = (src) => new Promise((resolve, reject) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
-  async function crop(url, w, h, old = false) {
-    const img = await load(url), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * 150)); c.height = Math.max(1, Math.round(h * 150));
-    const g = c.getContext('2d'), k = Math.max(c.width / img.width, c.height / img.height);
+  async function rasterize(url, old = false) {
+    const img = await load(url);
+    // Keep the source aspect ratio. Downsample only when the source is unusually large;
+    // never stretch a photo to fit a slide box.
+    const scale = Math.min(1, 2400 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * scale));
+    c.height = Math.max(1, Math.round(img.height * scale));
+    const g = c.getContext('2d', { alpha: false });
     if (old) g.filter = 'grayscale(1) contrast(1.08)';
-    const iw = img.width * k, ih = img.height * k;
-    g.drawImage(img, (c.width - iw) / 2, (c.height - ih) / 2, iw, ih);
-    return c.toDataURL('image/jpeg', 0.9);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return { data: c.toDataURL('image/jpeg', 0.94), width: c.width, height: c.height, ratio: c.width / c.height };
   }
+
   async function photo(query, w, h, old = false) {
+    const targetRatio = w / h;
+    const orientation = targetRatio > 1.28 ? 'landscape' : targetRatio < 0.78 ? 'portrait' : 'squarish';
     for (const type of old ? ['scheme', 'image'] : ['image', 'scheme']) {
       try {
-        const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, query }) });
+        const res = await fetch('/api/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type, query, orientation })
+        });
         if (!res.ok) continue;
-        const json = await res.json(), file = json.files && json.files[0];
-        if (file?.url) return { data: await crop(file.url, w, h, old), credit: file.author ? `Фото: ${file.author}` : '' };
-      } catch (_) { /* graceful fallback to a typography-led slide */ }
+        const json = await res.json(), files = Array.isArray(json.files) ? json.files : [];
+        if (!files.length) continue;
+        // Prefer a source whose native aspect ratio is closest to the target frame.
+        const ranked = files.slice().sort((a, b) => {
+          const ar = (a.width && a.height) ? a.width / a.height : targetRatio;
+          const br = (b.width && b.height) ? b.width / b.height : targetRatio;
+          return Math.abs(Math.log(ar / targetRatio)) - Math.abs(Math.log(br / targetRatio));
+        });
+        const file = ranked[0];
+        if (!file?.url) continue;
+        const raster = await rasterize(file.url, old);
+        return {
+          ...raster,
+          credit: file.author ? `Фото: ${file.author}` : '',
+          alt: file.alt || file.description || query,
+          sourceUrl: file.sourceUrl || file.authorUrl || ''
+        };
+      } catch (_) { /* try the next source; typography-led fallback remains available */ }
     }
     return null;
   }
-  async function own(url, boxW, boxH, fill = false) {
+
+  async function own(url, boxW, boxH) {
     try {
-      const img = await load(url), c = document.createElement('canvas');
-      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
-      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-      const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      if (fill) return { data: await crop(c.toDataURL('image/jpeg', .92), boxW, boxH), w: boxW, h: boxH };
-      const s = Math.min(boxW / c.width, boxH / c.height);
-      return { data: c.toDataURL('image/jpeg', .92), w: c.width * s, h: c.height * s };
-    } catch (_) { return null; }
+      return await rasterize(url, false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Pure geometry helper used by tests and image diagnostics.
+  function fitRect(sourceW, sourceH, boxW, boxH, mode = 'contain') {
+    if (!(sourceW > 0 && sourceH > 0 && boxW > 0 && boxH > 0)) return null;
+    const scale = mode === 'cover'
+      ? Math.max(boxW / sourceW, boxH / sourceH)
+      : Math.min(boxW / sourceW, boxH / sourceH);
+    const w = sourceW * scale, h = sourceH * scale;
+    return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h, scale, cropped: mode === 'cover' && (w > boxW || h > boxH) };
+  }
+
+  function dedupePoints(points) {
+    const seen = new Set();
+    return points.filter((point) => {
+      const key = String(point || '').toLocaleLowerCase('ru')
+        .replace(/[ё]/g, 'е').replace(/\s+/g, ' ').replace(/[.,;:!?]+$/g, '').trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   function parse(text) {
@@ -79,6 +123,9 @@
         if (!value) continue;
         if (!s.title) s.title = value; else s.points.push(value);
       }
+      s.points = dedupePoints(s.points.flatMap((point) =>
+        String(point).split(/\s+[•·]\s+/).map(v => v.trim()).filter(Boolean)
+      )).filter(point => point.toLocaleLowerCase('ru') !== s.title.toLocaleLowerCase('ru'));
       return s;
     }).filter(s => s.title);
     return { theme, slides };
@@ -92,6 +139,7 @@
       const layout = infer(s, i), key = s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
       if (s.title.length > 72) warnings.push({ level:'warning', code:'long-title', slide:i+1, message:'Слишком длинный заголовок.' });
       if (s.points.length > 7) warnings.push({ level:'warning', code:'dense-slide', slide:i+1, message:'Больше семи пунктов: слайд может быть перегружен.' });
+      if (s.photo.length > 3) warnings.push({ level:'warning', code:'too-many-photos', slide:i+1, message:'На одном слайде слишком много фотографий.' });
       if (!s.points.length && !['cover','section','statement'].includes(layout)) warnings.push({ level:'info', code:'sparse-slide', slide:i+1, message:'Слайд почти без содержимого.' });
       if (seen.has(key)) warnings.push({ level:'warning', code:'duplicate-title', slide:i+1, message:`Повторяется заголовок слайда ${seen.get(key)}.` }); else seen.set(key, i+1);
       if (layout === 'chart' && !s.points.every(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) warnings.push({ level:'warning', code:'invalid-chart', slide:i+1, message:'Диаграмма содержит строки без числовых значений.' });
@@ -105,6 +153,9 @@
     const requested = s.layout;
     const known = ['cover','section','agenda','cards','timeline','stats','hero','compare','chart','quote','list','process','matrix','statement','roadmap','gallery','pillars','image'];
     if (i === 0) return 'cover';
+    if (s.photo && s.photo.length > 1 && requested !== 'image') return 'gallery';
+    if (s.photo && s.photo.length === 1 && !['gallery','image','quote','statement'].includes(requested)) return 'image';
+    if (s.image && !['gallery','image','quote','statement'].includes(requested)) return 'image';
     if (known.includes(requested) && requested !== 'cover') {
       if (requested === 'chart' && !s.points.some(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) return 'stats';
       if (requested === 'compare' && !s.points.some(p => p.includes('|'))) return 'cards';
@@ -144,17 +195,49 @@
       rule(M,1.37,.68,t.accent,.045);
       if (s.subtitle) put(s.subtitle,M,1.49,width,.28,{fontSize:10,color:t.muted});
     };
-    const item = (p) => { const raw=String(p||''); const [a,b]=raw.includes('|')?pair(raw):split(raw); return { lead:a || raw, body:b || '' }; };
+    const item = (p) => { const raw=String(p||'').trim(); if(raw.includes('|')) { const [a,...rest]=pair(raw); return { lead:a || raw, body:rest.join(' | ') }; } const [a,b]=split(raw); return a ? { lead:a, body:b } : { lead:raw, body:'' }; };
     const addPanel = (x,y,w,h,color=t.card) => shape('roundRect',x,y,w,h,color,{rectRadius:.08});
+    const addPhoto = (image, x, y, w, h, opts = {}) => {
+      if (!image?.data || !(w > 0 && h > 0)) return;
+      // PptxGenJS cover sizing preserves the original ratio and crops to the frame;
+      // it never distorts faces or objects to match a box.
+      const frameRatio = w / h, sourceRatio = image.ratio || frameRatio;
+      const ratioDelta = Math.abs(Math.log(sourceRatio / frameRatio));
+      // Large mismatches (especially portrait people in wide frames) use contain,
+      // avoiding accidental face crops. Near-matches use cover for a clean edge.
+      const fitMode = ratioDelta > 0.48 ? 'contain' : 'cover';
+      slide.addImage({
+        data: image.data, x, y, w, h,
+        sizing: { type: fitMode, w, h },
+        altText: image.alt || 'Иллюстрация к слайду',
+        transparency: 0,
+        ...opts
+      });
+      diagnostics.push({ slide: currentPage, type: 'image', mode: fitMode, sourceRatio: Number(sourceRatio.toFixed(3)), frameRatio: Number(frameRatio.toFixed(3)), note: 'Исходные пропорции сохранены; кадрирование включается только при близком соотношении сторон.' });
+      slide.addShape('rect', {
+        x, y, w, h,
+        fill: { color: 'FFFFFF', transparency: 100 },
+        line: { color: 'FFFFFF', transparency: 35, width: 0.7 }
+      });
+    };
 
     const L = {
       cover(s, img) {
         slide.background = { color:t.dark };
-        if (img) { slide.addImage({data:img.data,x:5.25,y:0,w:4.75,h:H}); shape('rect',5.25,0,4.75,H,t.dark,{transparency:35}); shape('rect',4.95,0,.7,H,t.dark,{transparency:12}); }
-        else { shape('ellipse',7.0,-1.15,4.2,4.2,t.accent); shape('ellipse',7.8,3.55,2.8,2.8,t.second); }
-        if (s.eyebrow) put(s.eyebrow.toUpperCase(),.72,1.03,4.4,.22,{fontSize:9,charSpacing:2,color:t.second,bold:true});
-        head(s.title,.72,1.52,5.0,2.0,{fontSize:s.title.length>42?34:43,color:'FFFFFF',valign:'mid'});
-        if (s.points[0]) put(s.points[0],.74,3.85,4.55,.72,{fontSize:16,color:'E5E9EF',valign:'top'});
+        if (img) {
+          addPhoto(img,0,0,W,H);
+          // A restrained dark overlay keeps the title legible without boxing the photo.
+          shape('rect',0,0,W,H,t.dark,{fill:{color:t.dark,transparency:34}});
+          shape('rect',0,0,6.8,H,t.dark,{fill:{color:t.dark,transparency:20}});
+        } else {
+          shape('ellipse',7.0,-1.15,4.2,4.2,t.accent);
+          shape('ellipse',7.8,3.55,2.8,2.8,t.second);
+          shape('rect',7.2,0,2.8,H,t.dark,{fill:{color:t.dark,transparency:28}});
+        }
+        shape('rect',.78,1.08,.72,.055,t.second);
+        if (s.eyebrow) put(s.eyebrow.toUpperCase(),.78,.76,5.9,.22,{fontSize:9,charSpacing:2,color:t.second,bold:true});
+        head(s.title,.78,1.48,6.45,2.05,{fontSize:s.title.length>48?34:s.title.length>32?39:46,color:'FFFFFF',valign:'mid'});
+        if (s.subtitle || s.points[0]) put(s.subtitle || s.points[0],.82,3.78,5.9,.86,{fontSize:16,color:'E5E9EF',valign:'top'});
         footer(1,true);
       },
       section(s) {
@@ -199,10 +282,32 @@
         title(s,8.7); const items=s.points.slice(0,6), h=3.45/Math.max(items.length,1); items.forEach((p,i)=>{const v=item(p),y=1.65+i*h; dot(i+1,M,y+.06,.34,i%2?t.second:t.accent); head(v.lead,M+.58,y,2.05,.34,{fontSize:13}); put(v.body||v.lead,M+2.7,y,5.95,h-.06,{fontSize:12.5,color:t.muted,valign:'top'}); }); footer();
       },
       process(s) {
-        title(s); const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); put(String(i+1).padStart(2,'0'),x,1.85,.7,.4,{fontSize:16,bold:true,color:t.accent}); rule(x,2.35,cw-.18,i%2?t.second:t.accent,.06); head(v.lead,x,2.65,cw-.12,.62,{fontSize:14}); if(v.body) put(v.body,x,3.42,cw-.12,1.1,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer();
+        title(s);
+        const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n;
+        rule(M,2.25,8.75,t.second,.035);
+        items.forEach((p,i)=>{
+          const x=M+i*(cw+gap),v=item(p),cx=x+.18;
+          dot(i+1,cx,2.08,.34,i===n-1?t.accent:(i%2?t.second:t.accent));
+          head(v.lead,x,2.72,cw-.12,.62,{fontSize:14});
+          if(v.body) put(v.body,x,3.48,cw-.12,1.08,{fontSize:11.5,color:t.muted,valign:'top'});
+        });
+        footer();
       },
       matrix(s) {
         title(s); const items=s.points.slice(0,6), cols=items.length>4?3:2, rows=Math.ceil(items.length/cols), gap=.18, cw=(8.75-gap*(cols-1))/cols, rh=3.35/rows; items.forEach((p,i)=>{const c=i%cols,r=Math.floor(i/cols),x=M+c*(cw+gap),y=1.65+r*rh,v=item(p); addPanel(x,y,cw,rh-.14); put(String(i+1).padStart(2,'0'),x+.16,y+.14,.45,.23,{fontSize:9,bold:true,color:t.accent}); head(v.lead,x+.16,y+.48,cw-.32,.38,{fontSize:13}); if(v.body) put(v.body,x+.16,y+.91,cw-.32,Math.max(.35,rh-1.05),{fontSize:10.5,color:t.muted,valign:'top'}); }); footer();
+      },
+      pillars(s) {
+        title(s);
+        const items=s.points.slice(0,4), n=items.length, cols=n===4?2:n, rows=Math.ceil(n/cols);
+        const gapX=.38, gapY=.22, cw=(8.75-gapX*(cols-1))/cols, rh=3.38/rows;
+        items.forEach((p,i)=>{
+          const col=i%cols,row=Math.floor(i/cols),x=M+col*(cw+gapX),y=1.72+row*(rh+gapY),v=item(p),color=i%2?t.second:t.accent;
+          head(String(i+1).padStart(2,'0'),x,y,.72,.48,{fontSize:24,color,bold:true});
+          rule(x,y+.58,.56,color,.05);
+          head(v.lead,x,y+.78,cw-.22,.45,{fontSize:v.lead.length>18?12.5:15});
+          if(v.body) put(v.body,x,y+1.32,cw-.22,Math.max(.45,rh-1.42),{fontSize:11.5,color:t.muted,valign:'top'});
+        });
+        footer();
       },
       statement(s) {
         slide.background={color:t.dark}; put(s.eyebrow||'ГЛАВНАЯ МЫСЛЬ',.8,1.0,4,.22,{fontSize:9,charSpacing:2,bold:true,color:t.second}); head(s.title,.8,1.55,8.3,1.7,{fontSize:s.title.length>65?29:39,color:'FFFFFF',valign:'mid'}); if(s.points[0]) put(s.points[0],.84,3.7,7.5,.75,{fontSize:16,color:'D8DEE8',valign:'top'}); rule(.84,4.72,1.0,t.accent,.07); footer(currentPage,true);
@@ -211,10 +316,30 @@
         title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.8, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer();
       },
       gallery(s, images = []) {
-        title(s); const pics=images.slice(0,3), n=pics.length; if(!n) return L.cards(s); const widths=n===1?[8.7]:n===2?[4.25,4.25]:[2.85,2.85,2.85]; let x=M; pics.forEach((p,i)=>{slide.addImage({data:p.data,x,y:1.72,w:widths[i],h:2.7}); x+=widths[i]+.35;}); if(s.points.length) put(s.points.join('   •   '),M,4.62,8.7,.35,{fontSize:11,color:t.muted}); footer();
+        title(s);
+        const pics=images.slice(0,3), n=pics.length;
+        if(!n) return L.cards(s);
+        if(n===1) {
+          addPhoto(pics[0],M,1.72,5.9,3.32);
+          const items=s.points.slice(0,3);
+          items.forEach((p,i)=>{const v=item(p),y=1.88+i*.92; put(String(i+1).padStart(2,'0'),6.82,y,.42,.25,{fontSize:10,bold:true,color:t.accent}); head(v.lead,7.32,y,2.0,.32,{fontSize:12.5}); if(v.body) put(v.body,7.32,y+.38,2.0,.48,{fontSize:9.5,color:t.muted,valign:'top'});});
+        } else {
+          const gap=.24, x0=M, y=1.82, h=n===2?2.55:2.22, w=(8.75-gap*(n-1))/n;
+          pics.forEach((p,i)=>{const x=x0+i*(w+gap); addPhoto(p,x,y,w,h);});
+          s.points.slice(0,3).forEach((p,i)=>put(p,M+i*(8.75/3),4.22,8.75/3-.16,.58,{fontSize:10,color:t.muted,valign:'top'}));
+        }
+        footer();
       },
       image(s, img) {
-        title(s,4.4); if(img) slide.addImage({data:img.data,x:5.35,y:1.65,w:4.05,h:3.45}); const items=s.points.slice(0,4); items.forEach((p,i)=>{const v=item(p),y=1.72+i*.78; put(String(i+1).padStart(2,'0'),M,y,.45,.28,{fontSize:11,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:13}); if(v.body) put(v.body,M+.58,y+.36,3.85,.38,{fontSize:10.5,color:t.muted,valign:'top'});}); footer();
+        title(s,4.45);
+        if(img) {
+          shape('rect',5.26,1.83,4.0,3.05,t.second);
+          addPhoto(img,5.35,1.72,4.0,3.05);
+        }
+        const items=s.points.slice(0,4);
+        const rowH=Math.min(.86,3.45/Math.max(items.length,1));
+        items.forEach((p,i)=>{const v=item(p),y=1.68+i*rowH; put(String(i+1).padStart(2,'0'),M,y,.45,.25,{fontSize:10,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:12.5}); if(v.body) put(v.body,M+.58,y+.35,3.85,rowH-.38,{fontSize:10.5,color:t.muted,valign:'top'});});
+        footer();
       }
     };
 
@@ -224,13 +349,20 @@
       slide=deck.addSlide(); slide.background={color:t.light};
       const photoQuery=s.image || (isCover ? s.title : '');
       let img=null, galleryImages=[], userImage=null;
-      const needsPhoto=!!photoQuery && (isCover || ['image','gallery'].includes(kind));
-      if(needsPhoto && imageCount<8){try{img=await getPhoto(photoQuery,isCover?4.75:4.05,isCover?H:3.45,t.old);if(img)imageCount++;}catch(_){}}
-      if(s.photo?.length){const urls=s.photo.map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);for(const url of urls){if(kind==='gallery'){const p=await own(url,2.8,2.7);if(p)galleryImages.push(p);}else if(!userImage){userImage=await own(url,isCover?4.75:4.05,isCover?H:3.45,true);}}}
+      const urls=(s.photo||[]).map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);
+      if(kind==='gallery' && urls.length){
+        for(const url of urls){const p=await own(url,3,2.5);if(p)galleryImages.push(p);}
+      } else if(urls.length){
+        userImage=await own(urls[0],isCover?4.75:4.0,isCover?H:3.05);
+      }
+      const needsPhoto=!!photoQuery && !userImage && !galleryImages.length && (isCover || kind==='image' || kind==='gallery');
+      if(needsPhoto && imageCount<6){
+        try{img=await getPhoto(photoQuery,isCover?W:(kind==='gallery'?5.9:4.0),isCover?H:(kind==='gallery'?3.32:3.05),t.old);if(img)imageCount++;}catch(_){}
+      }
       if(kind==='cover') L.cover(s,userImage || img);
       else if(kind==='image' && (userImage || img)) L.image(s,userImage || img);
       else if(kind==='image') L.list(s);
-      else if(kind==='gallery') L.gallery(s,galleryImages);
+      else if(kind==='gallery') L.gallery(s,galleryImages.length?galleryImages:(img?[img]:[]));
       else (L[kind]||L.cards)(s);
       if(!['cover','section','quote','statement'].includes(kind) && s.source){put(`Источник: ${s.source}`,M,5.08,8.2,.15,{fontSize:6.5,color:'87909D'});}
       // Record structural warnings for downstream QA/debugging.
@@ -244,6 +376,6 @@
     return output;
   }
 
-  const api={build,parse,infer,validate,THEMES};
+  const api={build,parse,infer,validate,fitRect,dedupePoints,THEMES};
   if(typeof module!=='undefined') module.exports=api; else window.AlorenDeck=api;
 })();
