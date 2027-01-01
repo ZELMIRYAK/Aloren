@@ -26,80 +26,88 @@
   const pair = (p) => String(p || '').split('|').map(v => v.trim());
 
   const load = (src) => new Promise((resolve, reject) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
-  async function rasterize(url, old = false) {
-    const img = await load(url);
-    // Keep the source aspect ratio. Downsample only when the source is unusually large;
-    // never stretch a photo to fit a slide box.
-    const scale = Math.min(1, 2400 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.width * scale));
-    c.height = Math.max(1, Math.round(img.height * scale));
-    const g = c.getContext('2d', { alpha: false });
+  async function crop(url, w, h, old = false) {
+    const img = await load(url), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * 150)); c.height = Math.max(1, Math.round(h * 150));
+    const g = c.getContext('2d'), k = Math.max(c.width / img.width, c.height / img.height);
     if (old) g.filter = 'grayscale(1) contrast(1.08)';
-    g.drawImage(img, 0, 0, c.width, c.height);
-    return { data: c.toDataURL('image/jpeg', 0.94), width: c.width, height: c.height, ratio: c.width / c.height };
+    const iw = img.width * k, ih = img.height * k;
+    g.drawImage(img, (c.width - iw) / 2, (c.height - ih) / 2, iw, ih);
+    return c.toDataURL('image/jpeg', 0.9);
   }
-
   async function photo(query, w, h, old = false) {
-    const targetRatio = w / h;
-    const orientation = targetRatio > 1.28 ? 'landscape' : targetRatio < 0.78 ? 'portrait' : 'squarish';
     for (const type of old ? ['scheme', 'image'] : ['image', 'scheme']) {
       try {
-        const res = await fetch('/api/files', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type, query, orientation })
-        });
+        const res = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, query }) });
         if (!res.ok) continue;
-        const json = await res.json(), files = Array.isArray(json.files) ? json.files : [];
-        if (!files.length) continue;
-        // Prefer a source whose native aspect ratio is closest to the target frame.
-        const ranked = files.slice().sort((a, b) => {
-          const ar = (a.width && a.height) ? a.width / a.height : targetRatio;
-          const br = (b.width && b.height) ? b.width / b.height : targetRatio;
-          return Math.abs(Math.log(ar / targetRatio)) - Math.abs(Math.log(br / targetRatio));
-        });
-        const file = ranked[0];
-        if (!file?.url) continue;
-        const raster = await rasterize(file.url, old);
-        return {
-          ...raster,
-          credit: file.author ? `Фото: ${file.author}` : '',
-          alt: file.alt || file.description || query,
-          sourceUrl: file.sourceUrl || file.authorUrl || ''
-        };
-      } catch (_) { /* try the next source; typography-led fallback remains available */ }
+        const json = await res.json(), file = json.files && json.files[0];
+        if (file?.url) return { data: await crop(file.url, w, h, old), credit: file.author ? `Фото: ${file.author}` : '' };
+      } catch (_) { /* graceful fallback to a typography-led slide */ }
     }
     return null;
   }
-
-  async function own(url, boxW, boxH) {
+  async function own(url, boxW, boxH, fill = false) {
     try {
-      return await rasterize(url, false);
-    } catch (_) {
-      return null;
+      const img = await load(url), c = document.createElement('canvas');
+      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      if (fill) return { data: await crop(c.toDataURL('image/jpeg', .92), boxW, boxH), w: boxW, h: boxH };
+      const s = Math.min(boxW / c.width, boxH / c.height);
+      return { data: c.toDataURL('image/jpeg', .92), w: c.width * s, h: c.height * s };
+    } catch (_) { return null; }
+  }
+
+
+  // Geometry helpers shared by runtime QA and unit tests.
+  const rectOf = (o) => ({ x:Number(o.x)||0, y:Number(o.y)||0, w:Math.max(0,Number(o.w)||0), h:Math.max(0,Number(o.h)||0) });
+  const intersection = (a,b) => {
+    const w=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x));
+    const h=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+    return { w, h, area:w*h };
+  };
+  const contains = (outer,inner,eps=.015) => inner.x>=outer.x-eps && inner.y>=outer.y-eps && inner.x+inner.w<=outer.x+outer.w+eps && inner.y+inner.h<=outer.y+outer.h+eps;
+  function estimateText(value, width, fontSize, opts={}) {
+    const text=String(value??'').replace(/\r/g,'');
+    const usable=Math.max(1,width*72-(Number(opts.margin)||0)*2);
+    const avg=fontSize*(opts.bold?.56:.51);
+    const maxChars=Math.max(1,usable/Math.max(1,avg));
+    let lines=0, widest=0;
+    for (const para of text.split('\n')) {
+      if (!para) { lines++; continue; }
+      let line='', lineWidth=0;
+      for (const word of para.split(/\s+/)) {
+        const wordWidth=[...word].length*avg;
+        if (line && lineWidth+avg+wordWidth>usable) { lines++; widest=Math.max(widest,lineWidth); line=word; lineWidth=wordWidth; }
+        else { line+=(line?' ':'')+word; lineWidth+=(lineWidth?avg:0)+wordWidth; }
+      }
+      lines++; widest=Math.max(widest,Math.min(usable,lineWidth));
     }
+    const lineH=fontSize*(opts.breakLine===false?1.18:1.24)/72;
+    return { lines:Math.max(1,lines), h:Math.max(lineH,Math.max(1,lines)*lineH), w:Math.min(width,widest/72), maxChars };
   }
-
-  // Pure geometry helper used by tests and image diagnostics.
-  function fitRect(sourceW, sourceH, boxW, boxH, mode = 'contain') {
-    if (!(sourceW > 0 && sourceH > 0 && boxW > 0 && boxH > 0)) return null;
-    const scale = mode === 'cover'
-      ? Math.max(boxW / sourceW, boxH / sourceH)
-      : Math.min(boxW / sourceW, boxH / sourceH);
-    const w = sourceW * scale, h = sourceH * scale;
-    return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h, scale, cropped: mode === 'cover' && (w > boxW || h > boxH) };
-  }
-
-  function dedupePoints(points) {
-    const seen = new Set();
-    return points.filter((point) => {
-      const key = String(point || '').toLocaleLowerCase('ru')
-        .replace(/[ё]/g, 'е').replace(/\s+/g, ' ').replace(/[.,;:!?]+$/g, '').trim();
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  function auditLayout(elements, slideNo=1) {
+    const issues=[];
+    const texts=elements.filter(e=>e.kind==='text');
+    for(let i=0;i<texts.length;i++) for(let j=i+1;j<texts.length;j++) {
+      const a=texts[i],b=texts[j], hit=intersection(a.rect,b.rect);
+      if(hit.area>.012 && hit.area/Math.max(.001,Math.min(a.rect.w*a.rect.h,b.rect.w*b.rect.h))>.12) {
+        issues.push({slide:slideNo,code:'text-overlap',a:a.label,b:b.label,area:Number(hit.area.toFixed(3)),message:`Пересечение текстовых блоков: ${a.label} / ${b.label}`});
+      }
+    }
+    for(const text of texts) {
+      for(const obj of elements.filter(e=>e.kind==='image'||e.kind==='shape')) {
+        if(obj.kind==='shape' && (obj.role==='container'||obj.role==='background'||obj.role==='decoration')) continue;
+        if(contains(obj.rect,text.rect)) continue; // intentional text placed inside a badge/shape
+        const hit=intersection(text.rect,obj.rect);
+        if(hit.area>.025 && hit.area/Math.max(.001,text.rect.w*text.rect.h)>.18) {
+          issues.push({slide:slideNo,code:obj.kind==='image'?'text-image-overlap':'text-shape-overlap',a:text.label,b:obj.label,area:Number(hit.area.toFixed(3)),message:`Текст пересекается с ${obj.kind==='image'?'изображением':'фигурой'}: ${text.label}`});
+        }
+      }
+      const r=text.rect;
+      if(r.x<-.01||r.y<-.01||r.x+r.w>10.01||r.y+r.h>5.635) issues.push({slide:slideNo,code:'out-of-bounds',a:text.label,message:`Текст выходит за границы слайда: ${text.label}`});
+    }
+    return issues;
   }
 
   function parse(text) {
@@ -123,9 +131,6 @@
         if (!value) continue;
         if (!s.title) s.title = value; else s.points.push(value);
       }
-      s.points = dedupePoints(s.points.flatMap((point) =>
-        String(point).split(/\s+[•·]\s+/).map(v => v.trim()).filter(Boolean)
-      )).filter(point => point.toLocaleLowerCase('ru') !== s.title.toLocaleLowerCase('ru'));
       return s;
     }).filter(s => s.title);
     return { theme, slides };
@@ -139,7 +144,6 @@
       const layout = infer(s, i), key = s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
       if (s.title.length > 72) warnings.push({ level:'warning', code:'long-title', slide:i+1, message:'Слишком длинный заголовок.' });
       if (s.points.length > 7) warnings.push({ level:'warning', code:'dense-slide', slide:i+1, message:'Больше семи пунктов: слайд может быть перегружен.' });
-      if (s.photo.length > 3) warnings.push({ level:'warning', code:'too-many-photos', slide:i+1, message:'На одном слайде слишком много фотографий.' });
       if (!s.points.length && !['cover','section','statement'].includes(layout)) warnings.push({ level:'info', code:'sparse-slide', slide:i+1, message:'Слайд почти без содержимого.' });
       if (seen.has(key)) warnings.push({ level:'warning', code:'duplicate-title', slide:i+1, message:`Повторяется заголовок слайда ${seen.get(key)}.` }); else seen.set(key, i+1);
       if (layout === 'chart' && !s.points.every(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) warnings.push({ level:'warning', code:'invalid-chart', slide:i+1, message:'Диаграмма содержит строки без числовых значений.' });
@@ -153,9 +157,6 @@
     const requested = s.layout;
     const known = ['cover','section','agenda','cards','timeline','stats','hero','compare','chart','quote','list','process','matrix','statement','roadmap','gallery','pillars','image'];
     if (i === 0) return 'cover';
-    if (s.photo && s.photo.length > 1 && requested !== 'image') return 'gallery';
-    if (s.photo && s.photo.length === 1 && !['gallery','image','quote','statement'].includes(requested)) return 'image';
-    if (s.image && !['gallery','image','quote','statement'].includes(requested)) return 'image';
     if (known.includes(requested) && requested !== 'cover') {
       if (requested === 'chart' && !s.points.some(p => p.includes('|') && Number.isFinite(num(pair(p)[1])))) return 'stats';
       if (requested === 'compare' && !s.points.some(p => p.includes('|'))) return 'cards';
@@ -163,7 +164,9 @@
     }
     const pipes = s.points.filter(p => p.includes('|'));
     if (pipes.length >= 3 && pipes.every(p => Number.isFinite(num(pair(p)[1])))) return 'chart';
-    if (pipes.length >= 3) return 'compare';
+    if (pipes.length >= 3 && /сравн|отлич|против|vs\b|compare/i.test(s.title)) return 'compare';
+    if (pipes.length >= 3 && pipes.length <= 4) return 'cards';
+    if (pipes.length >= 3) return 'matrix';
     if (s.image && !requested && s.points.length <= 4) return 'image';
     if (s.points.length === 1 && s.points[0].length < 115) return 'statement';
     if (/итог|вывод|наслед|заключ|главн.*мысл|takeaway/i.test(s.title)) return 'statement';
@@ -178,66 +181,74 @@
     const { theme: t, slides } = parse(text);
     if (!slides.length) throw new Error('В презентации нет слайдов с заголовками.');
     const deck = new PptxGenJS(); deck.layout = 'LAYOUT_16x9'; deck.author = 'Aloren'; deck.subject = 'AI-generated presentation'; deck.company = 'Aloren'; deck.lang = 'ru-RU';
-    let slide, imageCount = 0, currentPage = 0; const diagnostics = validate(text);
-    const shape = (type, x, y, w, h, color, extra = {}) => slide.addShape(type, { x, y, w, h, fill: { color }, line: { color, transparency: 100, width: 0 }, ...extra });
+    let slide, imageCount = 0, currentPage = 0, slideElements = []; const diagnostics = validate(text);
+    const shape = (type, x, y, w, h, color, extra = {}) => {
+      const { _alorenRole='visual', ...pptExtra } = extra;
+      slideElements.push({kind:'shape',role:_alorenRole,label:`${type}#${slideElements.length+1}`,rect:rectOf({x,y,w,h})});
+      return slide.addShape(type, { x, y, w, h, fill: { color }, line: { color, transparency: 100, width: 0 }, ...pptExtra });
+    };
+    const addImage = (data, opts, label='image') => {
+      slideElements.push({kind:'image',label,rect:rectOf(opts)});
+      return slide.addImage({data,...opts});
+    };
     const put = (value, x, y, w, h, o = {}) => {
       const opts = { x, y, w, h, margin: 0, color: t.ink, fontFace: t.bodyFont, fontSize: 13, valign: 'mid', breakLine: false, fit: 'shrink', paraSpaceAfterPt: 5, isTextBox: true, ...o };
+      // Shrink before PowerPoint export using a deterministic text estimate. This avoids
+      // relying on viewer-specific autofit behavior, which caused title/body collisions.
+      const minFont=Number(opts.minFontSize)||7.5, maxFont=Number(opts.fontSize)||13;
+      let metrics=estimateText(value,w,maxFont,opts), fitted=maxFont;
+      while(metrics.h>h*.92 && fitted>minFont){ fitted=Math.max(minFont,fitted-1); metrics=estimateText(value,w,fitted,opts); }
+      opts.fontSize=fitted;
+      const visibleH=Math.min(h,metrics.h), visibleW=Math.max(Math.min(w,.08),metrics.w);
+      const align=opts.align||'left';
+      let tx=x+(align==='center'?(w-visibleW)/2:align==='right'?w-visibleW:0);
+      let ty=y+(opts.valign==='mid'||opts.valign==='middle'?(h-visibleH)/2:0);
+      let rect=rectOf({x:tx,y:ty,w:visibleW,h:visibleH});
+      // A last-resort vertical correction for text collisions. Keep the text inside its
+      // original allocation and the slide; never move it over another object silently.
+      const collides=()=>slideElements.some(e=>{
+        if(e.kind==='text') return intersection(e.rect,rect).area>.012;
+        if(e.kind==='shape' && ['container','background','decoration'].includes(e.role)) return false;
+        if((e.kind==='shape'||e.kind==='image') && contains(e.rect,rect)) return false;
+        return (e.kind==='shape'||e.kind==='image') && intersection(e.rect,rect).area>.025;
+      });
+      if(collides()){
+        for(let step=1;step<=8 && collides();step++){
+          const candidateY=y+step*.055;
+          if(candidateY+visibleH>Math.min(H-.22,y+h+.02)) break;
+          ty=candidateY; rect=rectOf({x:tx,y:ty,w:visibleW,h:visibleH});
+        }
+      }
+      opts.y=ty; opts.h=visibleH; opts.valign='top';
       slide.addText(value, opts);
+      slideElements.push({kind:'text',label:String(value??'').replace(/\s+/g,' ').slice(0,48)||'text',rect,fontSize:fitted});
       if (x < -0.01 || y < -0.01 || x + w > W + .02 || y + h > H + .02) diagnostics.push({ slide: currentPage, issue: 'Элемент выходит за границы слайда' });
+      if(metrics.h>h*1.04) diagnostics.push({slide:currentPage,code:'text-overflow',issue:`Текст не помещается в блок: ${String(value??'').slice(0,45)}`});
     };
     const head = (v,x,y,w,h,o={}) => put(v,x,y,w,h,{ fontFace:t.font, bold:true, breakLine:false, ...o });
-    const rule = (x,y,w,color=t.accent,h=.045) => shape('rect',x,y,w,h,color);
+    const rule = (x,y,w,color=t.accent,h=.045) => shape('rect',x,y,w,h,color,{_alorenRole:'decoration'});
     const dot = (n,x,y,d,color=t.accent) => { shape('ellipse',x,y,d,d,color); head(String(n).padStart(2,'0'),x,y,d,d,{fontSize:10,color:'FFFFFF',align:'center',valign:'mid'}); };
     const footer = (n=currentPage, dark=false) => { const c = dark ? 'D9DEE7' : '87909D'; put('ALOREN',M,5.31,.9,.13,{fontSize:6.5,bold:true,charSpacing:1.4,color:c}); put(String(n).padStart(2,'0'),9.02,5.27,.35,.17,{fontSize:7,color:c,align:'right'}); };
     const title = (s, width=8.75, dark=false) => {
-      if (s.eyebrow) put(s.eyebrow.toUpperCase(),M,.34,width,.2,{fontSize:8,bold:true,charSpacing:1.8,color:t.accent});
-      head(s.title,M,s.eyebrow?.length ? .65 : .48,width,.76,{fontSize:s.title.length>48?23:s.title.length>30?27:31,color:dark?'FFFFFF':t.ink,valign:'mid'});
-      rule(M,1.37,.68,t.accent,.045);
-      if (s.subtitle) put(s.subtitle,M,1.49,width,.28,{fontSize:10,color:t.muted});
+      if (s.eyebrow) put(s.eyebrow.toUpperCase(),M,.28,width,.2,{fontSize:8,bold:true,charSpacing:1.8,color:t.accent});
+      // A fixed, reserved title zone. Long headings shrink within this zone rather
+      // than pushing into the content area or colliding with the subtitle.
+      const titleY=s.eyebrow?.length?.62:.42;
+      head(s.title,M,titleY,width,.82,{fontSize:s.title.length>58?19:s.title.length>40?22:s.title.length>27?25:28,minFontSize:16,color:dark?'FFFFFF':t.ink,valign:'mid'});
+      rule(M,1.48,.68,t.accent,.045);
+      if (s.subtitle) put(s.subtitle,M,1.57,width,.22,{fontSize:9.5,minFontSize:8,color:t.muted,valign:'mid'});
     };
-    const item = (p) => { const raw=String(p||'').trim(); if(raw.includes('|')) { const [a,...rest]=pair(raw); return { lead:a || raw, body:rest.join(' | ') }; } const [a,b]=split(raw); return a ? { lead:a, body:b } : { lead:raw, body:'' }; };
-    const addPanel = (x,y,w,h,color=t.card) => shape('roundRect',x,y,w,h,color,{rectRadius:.08});
-    const addPhoto = (image, x, y, w, h, opts = {}) => {
-      if (!image?.data || !(w > 0 && h > 0)) return;
-      // PptxGenJS cover sizing preserves the original ratio and crops to the frame;
-      // it never distorts faces or objects to match a box.
-      const frameRatio = w / h, sourceRatio = image.ratio || frameRatio;
-      const ratioDelta = Math.abs(Math.log(sourceRatio / frameRatio));
-      // Large mismatches (especially portrait people in wide frames) use contain,
-      // avoiding accidental face crops. Near-matches use cover for a clean edge.
-      const fitMode = ratioDelta > 0.48 ? 'contain' : 'cover';
-      slide.addImage({
-        data: image.data, x, y, w, h,
-        sizing: { type: fitMode, w, h },
-        altText: image.alt || 'Иллюстрация к слайду',
-        transparency: 0,
-        ...opts
-      });
-      diagnostics.push({ slide: currentPage, type: 'image', mode: fitMode, sourceRatio: Number(sourceRatio.toFixed(3)), frameRatio: Number(frameRatio.toFixed(3)), note: 'Исходные пропорции сохранены; кадрирование включается только при близком соотношении сторон.' });
-      slide.addShape('rect', {
-        x, y, w, h,
-        fill: { color: 'FFFFFF', transparency: 100 },
-        line: { color: 'FFFFFF', transparency: 35, width: 0.7 }
-      });
-    };
+    const item = (p) => { const raw=String(p||''); const [a,b]=raw.includes('|')?pair(raw):split(raw); return { lead:a || raw, body:b || '' }; };
+    const addPanel = (x,y,w,h,color=t.card) => shape('roundRect',x,y,w,h,color,{rectRadius:.08,_alorenRole:'container'});
 
     const L = {
       cover(s, img) {
         slide.background = { color:t.dark };
-        if (img) {
-          addPhoto(img,0,0,W,H);
-          // A restrained dark overlay keeps the title legible without boxing the photo.
-          shape('rect',0,0,W,H,t.dark,{fill:{color:t.dark,transparency:34}});
-          shape('rect',0,0,6.8,H,t.dark,{fill:{color:t.dark,transparency:20}});
-        } else {
-          shape('ellipse',7.0,-1.15,4.2,4.2,t.accent);
-          shape('ellipse',7.8,3.55,2.8,2.8,t.second);
-          shape('rect',7.2,0,2.8,H,t.dark,{fill:{color:t.dark,transparency:28}});
-        }
-        shape('rect',.78,1.08,.72,.055,t.second);
-        if (s.eyebrow) put(s.eyebrow.toUpperCase(),.78,.76,5.9,.22,{fontSize:9,charSpacing:2,color:t.second,bold:true});
-        head(s.title,.78,1.48,6.45,2.05,{fontSize:s.title.length>48?34:s.title.length>32?39:46,color:'FFFFFF',valign:'mid'});
-        if (s.subtitle || s.points[0]) put(s.subtitle || s.points[0],.82,3.78,5.9,.86,{fontSize:16,color:'E5E9EF',valign:'top'});
+        if (img) { addImage(img.data,{x:5.25,y:0,w:4.75,h:H},'cover-photo'); shape('rect',5.25,0,4.75,H,t.dark,{transparency:35}); shape('rect',4.95,0,.7,H,t.dark,{transparency:12}); }
+        else { shape('ellipse',7.0,-1.15,4.2,4.2,t.accent); shape('ellipse',7.8,3.55,2.8,2.8,t.second); }
+        if (s.eyebrow) put(s.eyebrow.toUpperCase(),.72,1.03,4.4,.22,{fontSize:9,charSpacing:2,color:t.second,bold:true});
+        head(s.title,.72,1.52,5.0,2.0,{fontSize:s.title.length>42?34:43,color:'FFFFFF',valign:'mid'});
+        if (s.points[0]) put(s.points[0],.74,3.85,4.55,.72,{fontSize:16,color:'E5E9EF',valign:'top'});
         footer(1,true);
       },
       section(s) {
@@ -249,19 +260,19 @@
       },
       agenda(s) {
         title(s,8.7); const items=s.points.slice(0,8), cols=items.length>4?2:1, rows=Math.ceil(items.length/cols), cw=(8.75-(cols-1)*.35)/cols, rh=Math.min(3.55/rows,.88);
-        items.forEach((p,i)=>{const c=Math.floor(i/rows),r=i%rows,x=M+c*(cw+.35),y=1.72+r*rh; rule(x,y,.38,t.accent,.035); head(String(i+1).padStart(2,'0'),x,y+.12,.45,.3,{fontSize:12,color:t.accent}); put(p,x+.65,y+.06,cw-.72,rh-.12,{fontSize:15,bold:true});}); footer();
+        items.forEach((p,i)=>{const c=Math.floor(i/rows),r=i%rows,x=M+c*(cw+.35),y=1.92+r*rh; rule(x,y,.38,t.accent,.035); head(String(i+1).padStart(2,'0'),x,y+.12,.45,.3,{fontSize:12,color:t.accent}); put(p,x+.65,y+.06,cw-.72,rh-.12,{fontSize:15,bold:true});}); footer();
       },
       cards(s) {
         title(s); const items=s.points.slice(0,4), n=items.length, gap=.2, cw=(8.75-gap*(n-1))/n;
-        items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); addPanel(x,1.78,cw,3.02); put(String(i+1).padStart(2,'0'),x+.2,2.0,.55,.3,{fontSize:11,bold:true,color:t.accent}); rule(x+.2,2.48,.42,i%2?t.second:t.accent,.04); head(v.lead,x+.2,2.75,cw-.4,.65,{fontSize: n===4?15:17}); if(v.body) put(v.body,x+.2,3.52,cw-.4,1.02,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer();
+        items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); addPanel(x,1.92,cw,2.88); put(String(i+1).padStart(2,'0'),x+.2,2.0,.55,.3,{fontSize:11,bold:true,color:t.accent}); rule(x+.2,2.48,.42,i%2?t.second:t.accent,.04); head(v.lead,x+.2,2.75,cw-.4,.65,{fontSize: n===4?15:17}); if(v.body) put(v.body,x+.2,3.52,cw-.4,1.02,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer();
       },
       timeline(s) {
-        title(s); const items=s.points.slice(0,5), n=items.length, cw=8.72/n, yline=2.45; rule(M,yline+.15,8.72,t.second,.035);
-        items.forEach((p,i)=>{const x=M+i*cw,v=item(p); dot(i+1,x+cw/2-.17,yline,.34,i%2?t.second:t.accent); head(v.lead,x+.04,1.72,cw-.08,.48,{fontSize:14,color:t.accent,align:'center'}); head(v.body || '',x+.08,3.0,cw-.16,1.35,{fontSize:12.5,align:'center',valign:'top'}); }); footer();
+        title(s); const items=s.points.slice(0,5), n=items.length, cw=8.72/n, yline=2.55; rule(M,yline+.15,8.72,t.second,.035);
+        items.forEach((p,i)=>{const x=M+i*cw,v=item(p); dot(i+1,x+cw/2-.17,yline,.34,i%2?t.second:t.accent); head(v.lead,x+.04,1.88,cw-.08,.48,{fontSize:14,color:t.accent,align:'center'}); head(v.body || '',x+.08,3.0,cw-.16,1.35,{fontSize:12.5,align:'center',valign:'top'}); }); footer();
       },
       stats(s) {
         title(s); const rows=s.points.filter(p=>p.includes('|')).slice(0,4), n=rows.length || s.points.length, gap=.22, cw=(8.75-gap*(n-1))/n;
-        (rows.length?rows:s.points).forEach((p,i)=>{const [big,caption]=pair(p.includes('|')?p:`${p}|`),x=M+i*(cw+gap); if(i===0&&n>=3){head(big,x,1.75,cw,1.55,{fontSize:big.length>8?24:big.length>5?26:43,color:t.accent,valign:'mid'});rule(x,3.43,.55,t.accent,.06);put(caption,x,3.68,cw,1.0,{fontSize:13,color:t.muted,valign:'top'});} else {addPanel(x,2.0,cw,2.65);head(big,x+.2,2.38,cw-.4,.85,{fontSize:32,color:i%2?t.second:t.accent,align:'center'});put(caption,x+.2,3.4,cw-.4,.85,{fontSize:12,color:t.muted,align:'center'});} }); footer();
+        (rows.length?rows:s.points).forEach((p,i)=>{const [big,caption]=pair(p.includes('|')?p:`${p}|`),x=M+i*(cw+gap); if(i===0&&n>=3){head(big,x,1.75,cw,1.55,{fontSize:big.length>7?14:big.length>5?23:40,color:t.accent,valign:'mid'});rule(x,3.43,.55,t.accent,.06);put(caption,x,3.68,cw,1.0,{fontSize:13,color:t.muted,valign:'top'});} else {addPanel(x,2.08,cw,2.55);head(big,x+.2,2.38,cw-.4,.85,{fontSize:32,color:i%2?t.second:t.accent,align:'center'});put(caption,x+.2,3.4,cw-.4,.85,{fontSize:12,color:t.muted,align:'center'});} }); footer();
       },
       hero(s) {
         title(s); const p=s.points[0]||'', [big,caption]=pair(p); head(big||p,M,1.72,4.8,2.0,{fontSize:big.length>8?49:66,color:t.accent,valign:'mid'}); rule(M,3.82,.8,t.accent,.06); put(caption||s.points.slice(1).join(' '),M,4.05,4.9,.75,{fontSize:15,color:t.muted,valign:'top'}); if(s.points[1]&&caption) put(s.points.slice(1).join('\n'),6.0,2.0,3.1,2.3,{fontSize:14,color:t.ink,valign:'mid'}); footer();
@@ -269,105 +280,64 @@
       compare(s) {
         title(s); const rows=s.points.filter(p=>p.includes('|')).map(pair); if(!rows.length) return L.cards(s);
         const left=rows[0][0]||'Вариант A',right=rows[0][1]||'Вариант B';
-        [0,1].forEach(c=>{const x=M+c*4.42,accent=c?t.second:t.accent; addPanel(x,1.72,4.15,3.15); shape('rect',x,1.72,4.15,.62,accent); head(c?right:left,x+.2,1.82,3.75,.4,{fontSize:17,color:'FFFFFF',align:'center'}); rows.slice(1,5).forEach((r,i)=>{const y=2.62+i*.52; dot(i+1,x+.2,y,.28,accent); put(r[c]||'',x+.65,y-.01,3.25,.4,{fontSize:12.5,color:t.ink});});}); footer();
+        [0,1].forEach(c=>{const x=M+c*4.42,accent=c?t.second:t.accent; addPanel(x,1.92,4.15,2.95); shape('rect',x,1.92,4.15,.62,accent); head(c?right:left,x+.2,2.02,3.75,.4,{fontSize:17,color:'FFFFFF',align:'center'}); rows.slice(1,5).forEach((r,i)=>{const y=2.62+i*.52; dot(i+1,x+.2,y,.28,accent); put(r[c]||'',x+.65,y-.01,3.25,.4,{fontSize:12.5,color:t.ink});});}); footer();
       },
       chart(s) {
         title(s); const rows=s.points.map(pair).filter(r=>r.length>1&&Number.isFinite(num(r[1]))).slice(0,8); if(!rows.length) return L.stats(s);
-        slide.addChart('bar',[{name:s.title,labels:rows.map(r=>r[0]),values:rows.map(r=>num(r[1]))}],{x:.78,y:1.65,w:8.45,h:3.55,catAxisLabelFontFace:t.bodyFont,catAxisLabelFontSize:10,catAxisLabelColor:t.muted,valAxisLabelColor:t.muted,valAxisLabelFontSize:8,valGridLine:{color:'E2E6EB',width:.6},chartColors:[t.accent],showValue:true,dataLabelPosition:'outEnd',dataLabelColor:t.ink,dataLabelFormatCode:'0.##',showLegend:false,showTitle:false,showCatName:false,showSerName:false,valAxisMinVal:0,showBorder:false}); footer();
+        slide.addChart('bar',[{name:s.title,labels:rows.map(r=>r[0]),values:rows.map(r=>num(r[1]))}],{x:.78,y:1.88,w:8.45,h:3.32,catAxisLabelFontFace:t.bodyFont,catAxisLabelFontSize:10,catAxisLabelColor:t.muted,valAxisLabelColor:t.muted,valAxisLabelFontSize:8,valGridLine:{color:'E2E6EB',width:.6},chartColors:[t.accent],showValue:true,dataLabelPosition:'outEnd',dataLabelColor:t.ink,dataLabelFormatCode:'0.##',showLegend:false,showTitle:false,showCatName:false,showSerName:false,valAxisMinVal:0,showBorder:false}); slideElements.push({kind:'shape',role:'container',label:'chart-area',rect:rectOf({x:.78,y:1.88,w:8.45,h:3.32})}); footer();
       },
       quote(s) {
         slide.background={color:t.dark}; put('“',.72,.72,1.0,1.0,{fontFace:'Georgia',fontSize:72,color:t.accent}); head(s.points[0]||s.title,.9,1.65,8.1,2.0,{fontFace:'Georgia',fontSize:27,color:'FFFFFF',italic:true,align:'center',valign:'mid'}); put(s.points[1]||'',1.2,4.1,7.6,.35,{fontSize:12,color:t.second,align:'center',bold:true}); if(s.source) put(s.source,1.2,4.52,7.6,.25,{fontSize:8,color:'C6CBD3',align:'center'}); footer(currentPage,true);
       },
       list(s) {
-        title(s,8.7); const items=s.points.slice(0,6), h=3.45/Math.max(items.length,1); items.forEach((p,i)=>{const v=item(p),y=1.65+i*h; dot(i+1,M,y+.06,.34,i%2?t.second:t.accent); head(v.lead,M+.58,y,2.05,.34,{fontSize:13}); put(v.body||v.lead,M+2.7,y,5.95,h-.06,{fontSize:12.5,color:t.muted,valign:'top'}); }); footer();
+        title(s,8.7); const items=s.points.slice(0,6), h=3.45/Math.max(items.length,1); items.forEach((p,i)=>{const v=item(p),y=1.88+i*h; dot(i+1,M,y+.06,.34,i%2?t.second:t.accent); head(v.lead,M+.58,y,2.05,.34,{fontSize:13}); put(v.body||v.lead,M+2.7,y,5.95,h-.06,{fontSize:12.5,color:t.muted,valign:'top'}); }); footer();
       },
       process(s) {
-        title(s);
-        const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n;
-        rule(M,2.25,8.75,t.second,.035);
-        items.forEach((p,i)=>{
-          const x=M+i*(cw+gap),v=item(p),cx=x+.18;
-          dot(i+1,cx,2.08,.34,i===n-1?t.accent:(i%2?t.second:t.accent));
-          head(v.lead,x,2.72,cw-.12,.62,{fontSize:14});
-          if(v.body) put(v.body,x,3.48,cw-.12,1.08,{fontSize:11.5,color:t.muted,valign:'top'});
-        });
-        footer();
+        title(s); const items=s.points.slice(0,5), n=items.length, gap=.18, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=M+i*(cw+gap),v=item(p); put(String(i+1).padStart(2,'0'),x,1.85,.7,.4,{fontSize:16,bold:true,color:t.accent}); rule(x,2.35,cw-.18,i%2?t.second:t.accent,.06); head(v.lead,x,2.65,cw-.12,.62,{fontSize:14}); if(v.body) put(v.body,x,3.42,cw-.12,1.1,{fontSize:11.5,color:t.muted,valign:'top'}); }); footer();
       },
       matrix(s) {
-        title(s); const items=s.points.slice(0,6), cols=items.length>4?3:2, rows=Math.ceil(items.length/cols), gap=.18, cw=(8.75-gap*(cols-1))/cols, rh=3.35/rows; items.forEach((p,i)=>{const c=i%cols,r=Math.floor(i/cols),x=M+c*(cw+gap),y=1.65+r*rh,v=item(p); addPanel(x,y,cw,rh-.14); put(String(i+1).padStart(2,'0'),x+.16,y+.14,.45,.23,{fontSize:9,bold:true,color:t.accent}); head(v.lead,x+.16,y+.48,cw-.32,.38,{fontSize:13}); if(v.body) put(v.body,x+.16,y+.91,cw-.32,Math.max(.35,rh-1.05),{fontSize:10.5,color:t.muted,valign:'top'}); }); footer();
-      },
-      pillars(s) {
-        title(s);
-        const items=s.points.slice(0,4), n=items.length, cols=n===4?2:n, rows=Math.ceil(n/cols);
-        const gapX=.38, gapY=.22, cw=(8.75-gapX*(cols-1))/cols, rh=3.38/rows;
-        items.forEach((p,i)=>{
-          const col=i%cols,row=Math.floor(i/cols),x=M+col*(cw+gapX),y=1.72+row*(rh+gapY),v=item(p),color=i%2?t.second:t.accent;
-          head(String(i+1).padStart(2,'0'),x,y,.72,.48,{fontSize:24,color,bold:true});
-          rule(x,y+.58,.56,color,.05);
-          head(v.lead,x,y+.78,cw-.22,.45,{fontSize:v.lead.length>18?12.5:15});
-          if(v.body) put(v.body,x,y+1.32,cw-.22,Math.max(.45,rh-1.42),{fontSize:11.5,color:t.muted,valign:'top'});
-        });
-        footer();
+        title(s); const items=s.points.slice(0,6), cols=items.length>4?3:2, rows=Math.ceil(items.length/cols), gap=.18, cw=(8.75-gap*(cols-1))/cols, rh=3.35/rows; items.forEach((p,i)=>{const c=i%cols,r=Math.floor(i/cols),x=M+c*(cw+gap),y=1.88+r*rh,v=item(p); addPanel(x,y,cw,rh-.14); put(String(i+1).padStart(2,'0'),x+.16,y+.14,.45,.23,{fontSize:9,bold:true,color:t.accent}); head(v.lead,x+.16,y+.48,cw-.32,.38,{fontSize:13}); if(v.body) put(v.body,x+.16,y+.91,cw-.32,Math.max(.35,rh-1.05),{fontSize:10.5,color:t.muted,valign:'top'}); }); footer();
       },
       statement(s) {
         slide.background={color:t.dark}; put(s.eyebrow||'ГЛАВНАЯ МЫСЛЬ',.8,1.0,4,.22,{fontSize:9,charSpacing:2,bold:true,color:t.second}); head(s.title,.8,1.55,8.3,1.7,{fontSize:s.title.length>65?29:39,color:'FFFFFF',valign:'mid'}); if(s.points[0]) put(s.points[0],.84,3.7,7.5,.75,{fontSize:16,color:'D8DEE8',valign:'top'}); rule(.84,4.72,1.0,t.accent,.07); footer(currentPage,true);
       },
       roadmap(s) {
-        title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.8, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer();
+        title(s); const items=s.points.slice(0,5), n=items.length, x0=M, y0=1.95, gap=.2, cw=(8.75-gap*(n-1))/n; items.forEach((p,i)=>{const x=x0+i*(cw+gap),v=item(p); shape('rect',x,y0+.3,cw,.06,i===n-1?t.accent:t.second); dot(i+1,x+cw/2-.18,y0,.36,i===n-1?t.accent:t.second); put(v.lead,x,y0+.75,cw,.45,{fontSize:13,bold:true,align:'center'}); put(v.body,x+.04,y0+1.35,cw-.08,1.2,{fontSize:11,color:t.muted,align:'center',valign:'top'}); }); footer();
       },
       gallery(s, images = []) {
-        title(s);
-        const pics=images.slice(0,3), n=pics.length;
-        if(!n) return L.cards(s);
-        if(n===1) {
-          addPhoto(pics[0],M,1.72,5.9,3.32);
-          const items=s.points.slice(0,3);
-          items.forEach((p,i)=>{const v=item(p),y=1.88+i*.92; put(String(i+1).padStart(2,'0'),6.82,y,.42,.25,{fontSize:10,bold:true,color:t.accent}); head(v.lead,7.32,y,2.0,.32,{fontSize:12.5}); if(v.body) put(v.body,7.32,y+.38,2.0,.48,{fontSize:9.5,color:t.muted,valign:'top'});});
-        } else {
-          const gap=.24, x0=M, y=1.82, h=n===2?2.55:2.22, w=(8.75-gap*(n-1))/n;
-          pics.forEach((p,i)=>{const x=x0+i*(w+gap); addPhoto(p,x,y,w,h);});
-          s.points.slice(0,3).forEach((p,i)=>put(p,M+i*(8.75/3),4.22,8.75/3-.16,.58,{fontSize:10,color:t.muted,valign:'top'}));
-        }
-        footer();
+        title(s); const pics=images.slice(0,3), n=pics.length; if(!n) return L.cards(s); const widths=n===1?[8.7]:n===2?[4.25,4.25]:[2.85,2.85,2.85]; let x=M; pics.forEach((p,i)=>{addImage(p.data,{x,y:1.85,w:widths[i],h:2.55},`gallery-photo-${i+1}`); x+=widths[i]+.35;}); if(s.points.length) put(s.points.join('   •   '),M,4.62,8.7,.35,{fontSize:11,color:t.muted}); footer();
       },
       image(s, img) {
-        title(s,4.45);
-        if(img) {
-          shape('rect',5.26,1.83,4.0,3.05,t.second);
-          addPhoto(img,5.35,1.72,4.0,3.05);
-        }
-        const items=s.points.slice(0,4);
-        const rowH=Math.min(.86,3.45/Math.max(items.length,1));
-        items.forEach((p,i)=>{const v=item(p),y=1.68+i*rowH; put(String(i+1).padStart(2,'0'),M,y,.45,.25,{fontSize:10,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:12.5}); if(v.body) put(v.body,M+.58,y+.35,3.85,rowH-.38,{fontSize:10.5,color:t.muted,valign:'top'});});
-        footer();
+        title(s,4.4); if(img) addImage(img.data,{x:5.35,y:1.85,w:4.05,h:3.25},'content-photo'); const items=s.points.slice(0,4); items.forEach((p,i)=>{const v=item(p),y=1.72+i*.78; put(String(i+1).padStart(2,'0'),M,y,.45,.28,{fontSize:11,bold:true,color:t.accent}); head(v.lead,M+.58,y,3.8,.32,{fontSize:13}); if(v.body) put(v.body,M+.58,y+.36,3.85,.38,{fontSize:10.5,color:t.muted,valign:'top'});}); footer();
       }
     };
 
     for (let i=0;i<slides.length;i++) {
       currentPage=i+1;
       const s=slides[i], kind=infer(s,i), isCover=kind==='cover';
-      slide=deck.addSlide(); slide.background={color:t.light};
+      slideElements=[]; slide=deck.addSlide(); slide.background={color:t.light};
       const photoQuery=s.image || (isCover ? s.title : '');
       let img=null, galleryImages=[], userImage=null;
-      const urls=(s.photo||[]).map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);
-      if(kind==='gallery' && urls.length){
-        for(const url of urls){const p=await own(url,3,2.5);if(p)galleryImages.push(p);}
-      } else if(urls.length){
-        userImage=await own(urls[0],isCover?4.75:4.0,isCover?H:3.05);
-      }
-      const needsPhoto=!!photoQuery && !userImage && !galleryImages.length && (isCover || kind==='image' || kind==='gallery');
-      if(needsPhoto && imageCount<6){
-        try{img=await getPhoto(photoQuery,isCover?W:(kind==='gallery'?5.9:4.0),isCover?H:(kind==='gallery'?3.32:3.05),t.old);if(img)imageCount++;}catch(_){}
-      }
+      const needsPhoto=!!photoQuery && (isCover || ['image','gallery'].includes(kind));
+      if(needsPhoto && imageCount<8){try{img=await getPhoto(photoQuery,isCover?4.75:4.05,isCover?H:3.45,t.old);if(img)imageCount++;}catch(_){}}
+      if(s.photo?.length){const urls=s.photo.map(n=>userPhotos[n-1]).filter(Boolean).slice(0,3);for(const url of urls){if(kind==='gallery'){const p=await own(url,2.8,2.7);if(p)galleryImages.push(p);}else if(!userImage){userImage=await own(url,isCover?4.75:4.05,isCover?H:3.45,true);}}}
       if(kind==='cover') L.cover(s,userImage || img);
       else if(kind==='image' && (userImage || img)) L.image(s,userImage || img);
       else if(kind==='image') L.list(s);
-      else if(kind==='gallery') L.gallery(s,galleryImages.length?galleryImages:(img?[img]:[]));
+      else if(kind==='gallery') L.gallery(s,galleryImages);
       else (L[kind]||L.cards)(s);
       if(!['cover','section','quote','statement'].includes(kind) && s.source){put(`Источник: ${s.source}`,M,5.08,8.2,.15,{fontSize:6.5,color:'87909D'});}
       // Record structural warnings for downstream QA/debugging.
       if(s.title.length>82) diagnostics.push({slide:i+1,issue:'Слишком длинный заголовок'});
       if(s.points.length>8) diagnostics.push({slide:i+1,issue:'Больше восьми пунктов: вероятна перегрузка'});
+      diagnostics.push(...auditLayout(slideElements,i+1));
+    }
+    // Refuse to export a deck with unresolved geometric collisions. It is better to
+    // report the exact slide than silently deliver text/shape/image intersections.
+    const fatal = diagnostics.filter(d => ['text-overlap','text-shape-overlap','text-image-overlap','text-overflow','out-of-bounds'].includes(d.code));
+    if (fatal.length) {
+      const first=fatal[0];
+      throw new Error(`Не удалось безопасно разместить элементы на слайде ${first.slide}: ${first.message || first.issue}. Попробуйте сократить текст или разделить его на два слайда.`);
     }
     // Deliberately no forced “Thank you” slide: the final slide follows the authored narrative.
     deck._alorenDiagnostics = diagnostics;
@@ -376,6 +346,6 @@
     return output;
   }
 
-  const api={build,parse,infer,validate,fitRect,dedupePoints,THEMES};
+  const api={build,parse,infer,validate,auditLayout,estimateText,THEMES};
   if(typeof module!=='undefined') module.exports=api; else window.AlorenDeck=api;
 })();
