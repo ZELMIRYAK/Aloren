@@ -36,3 +36,31 @@ test('detects text overlapping an image', () => {
   ], 5);
   assert.ok(issues.some(x => x.code === 'text-image-overlap'));
 });
+
+test('parses a custom art direction and an eight-color palette', () => {
+  const parsed = deck.parse(`theme: blue\ndirection: swiss\npalette: 111827 F7F4EE FFFFFF E8E3D9 202124 737373 E33B32 F2B544\n---\nlayout: poster\nimage: modernist architecture at dusk\nA New Visual Era\nA concise supporting statement`);
+  assert.equal(parsed.theme.font, 'Arial');
+  assert.equal(parsed.theme.dark, '111827');
+  assert.equal(parsed.theme.accent, 'E33B32');
+  assert.equal(parsed.slides.length, 1);
+  assert.equal(deck.infer(parsed.slides[0], 0), 'cover'); // first slide remains the cover by design
+});
+
+test('recognizes new composition families on non-cover slides', () => {
+  for (const layout of ['split', 'poster', 'editorial', 'bento']) {
+    const parsed = deck.parse(`theme: monochrome\ndirection: editorial\n---\nA strong cover\n---\nlayout: ${layout}\nA distinct composition\n- One idea: supporting detail`);
+    assert.equal(deck.infer(parsed.slides[1], 1), layout);
+  }
+});
+
+test('flags decks that overuse one composition family', () => {
+  const warnings = deck.validate(`theme: navy\n---\nCover\n---\nlayout: cards\nSlide two\n- A: detail\n- B: detail\n---\nlayout: cards\nSlide three\n- A: detail\n- B: detail\n---\nlayout: cards\nSlide four\n- A: detail\n- B: detail\n---\nlayout: cards\nSlide five\n- A: detail\n- B: detail`);
+  assert.ok(warnings.some(w => w.code === 'layout-overuse'));
+});
+
+test('does not duplicate plain text items into both lead and description', () => {
+  const parsed = deck.parse(`theme: blue\n---\nCover\n---\nlayout: split\nA feature story\n- One plain point without a colon`);
+  assert.equal(parsed.slides[1].points[0], 'One plain point without a colon');
+  // The layout item parser is exercised through the exported helper contract below.
+  assert.equal(deck.parseItem('One plain point without a colon').body, '');
+});
