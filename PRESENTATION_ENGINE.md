@@ -41,3 +41,14 @@ The next chapter
 ## Notes
 
 The structural preflight is a deterministic code-level check. It is not a substitute for a full pixel-level visual QA service. The renderer produces editable PowerPoint text, shapes and charts; it does not flatten slides into images.
+
+
+## Regression fixes (2027-01)
+
+- The slide parser now accepts an explicit `title:` metadata field and stores only its value. Schema labels such as `title:` are also stripped from visible text as a defensive fallback.
+- The generation prompt explicitly prohibits emitting metadata keys as visible slide copy.
+- Footer numbering uses the actual slide index instead of the previous hard-coded `00` value.
+- Timeline, process, card and list items now correctly split `Label | explanation` as well as `Label: explanation`.
+- The first KPI in a four-stat layout uses a more conservative font size to avoid breaking compact values such as `220+ млн` across lines.
+
+Run the parser regression checks with `node --test tests/deck-parser.test.js`.
