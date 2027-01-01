@@ -3125,3 +3125,7 @@ a.nav-item { text-decoration: none; }
 .file-btn{display:inline-flex;align-items:center;gap:8px;margin:10px 0 6px;padding:9px 18px;border:1px solid rgba(128,128,128,.28);border-radius:999px;background:rgba(128,128,128,.08);color:inherit;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .file-btn:hover{background:rgba(128,128,128,.18)}
 .file-btn:disabled{opacity:.5}
+
+.assistant-avatar-img{width:24px;height:24px}
+.upgrade-card,.upgrade-card:visited,.upgrade-card:hover{text-decoration:none;color:inherit}
+.upgrade-card *{text-decoration:none}
