@@ -37,16 +37,21 @@ export default async function handler(req) {
   const quota = await takeQuota(req, 'speech');
   if (quota.denied) return quota.denied;
 
+  // Ждём начала ответа не дольше 20 с: Vercel обрывает функцию на 25-й
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 20000);
   try {
     const res = await fetch('https://api.fish.audio/v1/tts', {
+      signal: abort.signal,
       method: 'POST',
       headers: {
         Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',
         model: (process.env.FISH_MODEL || 's3-pro-free').trim()
       },
-      body: JSON.stringify({ text, reference_id: pickVoice(text), format: 'mp3' })
+      body: JSON.stringify({ text, reference_id: pickVoice(text), format: 'mp3', latency: 'balanced' })
     });
+    clearTimeout(timer);
     if (!res.ok) {
       console.warn(`Fish Audio вернул ${res.status}`);
       await quota.refund();
@@ -54,7 +59,9 @@ export default async function handler(req) {
     }
     return new Response(res.body, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
   } catch {
+    clearTimeout(timer);
     await quota.refund();
-    return fail('Сервис озвучки недоступен', 502);
+    console.warn(abort.signal.aborted ? 'Fish Audio не ответил за 20 с' : 'Fish Audio недоступен');
+    return fail(abort.signal.aborted ? 'Fish Audio не ответил вовремя. Попробуйте ещё раз' : 'Сервис озвучки недоступен', 504);
   }
 }
