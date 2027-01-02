@@ -1622,12 +1622,71 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
           <button class="msg-action-btn" data-action="regen" data-msg-idx="${idx}" title="Сгенерировать заново" aria-label="Повторить">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
           </button>
+          <button class="msg-action-btn" data-action="speak" data-msg-idx="${idx}" title="Озвучить ответ" aria-label="Озвучить">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          </button>
           <button class="msg-action-btn ${msg.liked === true ? 'is-active' : ''}" data-action="like" data-msg-idx="${idx}" title="Хороший ответ" aria-label="Нравится">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
           </button>
         </div>
       `}
     `;
+  }
+
+  // Озвучка ответа (Fish Audio через /api/tts)
+  const speechCache = new Map();
+  let speech = null;
+
+  function stopSpeech() {
+    if (!speech) return;
+    speech.audio.pause();
+    speech.button.classList.remove('is-active');
+    speech = null;
+  }
+
+  function speechText(markdown) {
+    return hidePhotoTags(markdown || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, ' ')
+      .replace(/[*_#`>|~\[\]]/g, '')
+      .trim()
+      .slice(0, 2000);
+  }
+
+  async function speakMessage(msg, button) {
+    const repeat = speech && speech.id === msg.id;
+    stopSpeech();
+    if (repeat) return; // повторное нажатие останавливает
+
+    const text = speechText(msg.content);
+    if (!text) return showToast('Нечего озвучивать');
+
+    const current = { id: msg.id, button, audio: new Audio() };
+    speech = current;
+    button.classList.add('is-active');
+    try {
+      let url = speechCache.get(text);
+      if (!url) {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Ошибка озвучки');
+        url = URL.createObjectURL(await res.blob());
+        speechCache.set(text, url);
+      }
+      if (speech !== current) return;
+      current.audio.src = url;
+      current.audio.onended = stopSpeech;
+      await current.audio.play();
+    } catch (err) {
+      if (speech !== current) return;
+      stopSpeech();
+      showToast(err.name === 'NotAllowedError' ? 'Нажмите ещё раз, чтобы прослушать' : err.message);
+    }
   }
 
   function renderMessageHtml(msg, idx, isEntering = false) {
@@ -3232,6 +3291,8 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
 
         if (action === 'copy') {
           copyToClipboard(msg.content, 'Ответ скопирован');
+        } else if (action === 'speak') {
+          speakMessage(msg, actionBtn);
         } else if (action === 'like') {
           msg.liked = !msg.liked;
           saveState();
