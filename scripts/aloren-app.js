@@ -1633,15 +1633,15 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     `;
   }
 
-  // Озвучка ответа (Fish Audio через /api/tts)
-  const speechCache = new Map();
+  // Озвучка ответа голосом браузера (бесплатно, без ключей)
   let speech = null;
 
   function stopSpeech() {
     if (!speech) return;
-    speech.audio.pause();
-    speech.button.classList.remove('is-active');
+    const { button } = speech;
     speech = null;
+    window.speechSynthesis.cancel();
+    button.classList.remove('is-active');
   }
 
   function speechText(markdown) {
@@ -1651,11 +1651,11 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/https?:\/\/\S+/g, ' ')
       .replace(/[*_#`>|~\[\]]/g, '')
-      .trim()
-      .slice(0, 2000);
+      .trim();
   }
 
-  async function speakMessage(msg, button) {
+  function speakMessage(msg, button) {
+    if (!('speechSynthesis' in window)) return showToast('Браузер не поддерживает озвучку');
     const repeat = speech && speech.id === msg.id;
     stopSpeech();
     if (repeat) return; // повторное нажатие останавливает
@@ -1663,30 +1663,31 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
     const text = speechText(msg.content);
     if (!text) return showToast('Нечего озвучивать');
 
-    const current = { id: msg.id, button, audio: new Audio() };
+    const latin = (text.match(/[a-z]/gi) || []).length;
+    const cyrillic = (text.match(/[а-яё]/gi) || []).length;
+    const lang = latin > cyrillic ? 'en-US' : 'ru-RU';
+    const voice = window.speechSynthesis.getVoices()
+      .find(v => v.lang.replace('_', '-').startsWith(lang.slice(0, 2)));
+
+    // Короткие части: длинный текст некоторые браузеры обрывают
+    const parts = text.match(/[^.!?\n]{1,200}[.!?]*(?=\s|$)|[\s\S]{1,200}/g)
+      .map(part => part.trim()).filter(Boolean);
+
+    const current = { id: msg.id, button };
     speech = current;
     button.classList.add('is-active');
-    try {
-      let url = speechCache.get(text);
-      if (!url) {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text })
-        });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Ошибка озвучки');
-        url = URL.createObjectURL(await res.blob());
-        speechCache.set(text, url);
-      }
-      if (speech !== current) return;
-      current.audio.src = url;
-      current.audio.onended = stopSpeech;
-      await current.audio.play();
-    } catch (err) {
-      if (speech !== current) return;
-      stopSpeech();
-      showToast(err.name === 'NotAllowedError' ? 'Нажмите ещё раз, чтобы прослушать' : err.message);
-    }
+    parts.forEach((part, i) => {
+      const utterance = new SpeechSynthesisUtterance(part);
+      utterance.lang = lang;
+      if (voice) utterance.voice = voice;
+      utterance.onend = () => { if (speech === current && i === parts.length - 1) stopSpeech(); };
+      utterance.onerror = () => {
+        if (speech !== current) return;
+        stopSpeech();
+        showToast('Не удалось озвучить. Проверьте синтез речи в настройках телефона');
+      };
+      window.speechSynthesis.speak(utterance);
+    });
   }
 
   function renderMessageHtml(msg, idx, isEntering = false) {
