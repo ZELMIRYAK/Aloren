@@ -56,6 +56,38 @@ function getGoogleApiKey() {
   ).trim();
 }
 
+// Основной ключ идёт первым, за ним резервные из NVIDIA_BACKUP_KEYS
+// (через запятую, точку с запятой, пробел или с новой строки)
+function getNvidiaKeys() {
+  const raw = `${process.env.NVIDIA_API_KEY || ''},${process.env.NVIDIA_BACKUP_KEYS || ''}`;
+  return [...new Set(raw.split(/[\s,;]+/).filter(Boolean))];
+}
+
+// Ошибки из-за самого запроса: другой ключ тут не поможет
+const NO_RETRY_STATUSES = new Set([400, 413, 422]);
+
+async function fetchNvidia(keys, body, headers = {}) {
+  let res;
+  let failure;
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      res = await fetch(NVIDIA_UPSTREAM_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers, Authorization: `Bearer ${keys[i]}` },
+        body
+      });
+    } catch (err) {
+      res = undefined;
+      failure = err;
+    }
+    if (res && (res.ok || NO_RETRY_STATUSES.has(res.status))) break;
+    // Сам ключ в лог не пишем, только его порядковый номер
+    console.warn(`NVIDIA: ключ №${i + 1} из ${keys.length} вернул ошибку ${res ? res.status : 'сети'}`);
+  }
+  if (!res) throw failure;
+  return res;
+}
+
 function sanitizeImageList(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -87,7 +119,7 @@ function sanitizeMessages(rawMessages) {
 /* ==========================================================================
    Universal Image-to-Text Vision Bridge (for text-only models)
    ========================================================================== */
-async function describeImagesWithNvidia(images, userPrompt, nvidiaKey) {
+async function describeImagesWithNvidia(images, userPrompt, nvidiaKeys) {
   const parts = [
     {
       type: 'text',
@@ -99,20 +131,13 @@ async function describeImagesWithNvidia(images, userPrompt, nvidiaKey) {
     }))
   ];
 
-  const res = await fetch(NVIDIA_UPSTREAM_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${nvidiaKey}`
-    },
-    body: JSON.stringify({
-      model: NVIDIA_VISION_MODEL,
-      messages: [{ role: 'user', content: parts }],
-      temperature: 0.2,
-      max_tokens: 1024,
-      stream: false
-    })
-  });
+  const res = await fetchNvidia(nvidiaKeys, JSON.stringify({
+    model: NVIDIA_VISION_MODEL,
+    messages: [{ role: 'user', content: parts }],
+    temperature: 0.2,
+    max_tokens: 1024,
+    stream: false
+  }));
 
   if (!res.ok) return '';
   const data = await res.json().catch(() => null);
@@ -157,13 +182,13 @@ async function describeImagesWithGoogle(images, userPrompt, googleKey) {
   return '';
 }
 
-async function convertMessagesImagesToText(messages, nvidiaKey, googleKey) {
+async function convertMessagesImagesToText(messages, nvidiaKeys, googleKey) {
   const out = [];
   for (const msg of messages) {
     if (msg.role === 'user' && msg.images && msg.images.length > 0) {
       let description = '';
-      if (nvidiaKey) {
-        description = await describeImagesWithNvidia(msg.images, msg.content, nvidiaKey).catch(() => '');
+      if (nvidiaKeys.length) {
+        description = await describeImagesWithNvidia(msg.images, msg.content, nvidiaKeys).catch(() => '');
       }
       if (!description && googleKey) {
         description = await describeImagesWithGoogle(msg.images, msg.content, googleKey).catch(() => '');
@@ -433,8 +458,8 @@ async function answerChat(req) {
     ? requestedModel
     : 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 
-  const nvidiaKey = (process.env.NVIDIA_API_KEY || '').trim();
-  if (!nvidiaKey) {
+  const nvidiaKeys = getNvidiaKeys();
+  if (!nvidiaKeys.length) {
     return jsonResponse(
       {
         error: 'NVIDIA_API_KEY не задан в Vercel Environment Variables. Добавьте ключ в Settings → Environment Variables и сделайте Redeploy.'
@@ -450,7 +475,7 @@ async function answerChat(req) {
   let finalMessages;
   if (hasAnyImages && !supportsNativeVision) {
     // Universal Vision: convert images to detailed text description for text-only models
-    finalMessages = await convertMessagesImagesToText(messages, nvidiaKey, googleKey);
+    finalMessages = await convertMessagesImagesToText(messages, nvidiaKeys, googleKey);
   } else if (hasAnyImages && supportsNativeVision) {
     finalMessages = messages.map((m) => {
       if (m.role === 'user' && m.images.length > 0) {
@@ -469,28 +494,24 @@ async function answerChat(req) {
   }
 
   const makeUpstreamReq = (msgs) =>
-    fetch(NVIDIA_UPSTREAM_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream, application/json',
-        'Authorization': `Bearer ${nvidiaKey}`
-      },
-      body: JSON.stringify({
+    fetchNvidia(
+      nvidiaKeys,
+      JSON.stringify({
         model,
         messages: msgs,
         temperature,
         max_tokens: maxTokens,
         stream: body.stream !== false
-      })
-    });
+      }),
+      { Accept: 'text/event-stream, application/json' }
+    );
 
   try {
     let upstream = await makeUpstreamReq(finalMessages);
 
     // Graceful fallback: if a native vision model rejects multimodal format, convert images to text and retry
     if (!upstream.ok && hasAnyImages && supportsNativeVision && (upstream.status === 400 || upstream.status === 422)) {
-      const textFallbackMessages = await convertMessagesImagesToText(messages, nvidiaKey, googleKey);
+      const textFallbackMessages = await convertMessagesImagesToText(messages, nvidiaKeys, googleKey);
       upstream = await makeUpstreamReq(textFallbackMessages);
     }
 

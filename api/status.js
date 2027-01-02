@@ -12,7 +12,7 @@ function getGoogleApiKey() {
 }
 
 export default async function handler() {
-  const configured = Boolean((process.env.NVIDIA_API_KEY || '').trim());
+  const configured = Boolean(`${process.env.NVIDIA_API_KEY || ''}${process.env.NVIDIA_BACKUP_KEYS || ''}`.trim());
   const googleConfigured = Boolean(getGoogleApiKey());
   const imageConfigured = Boolean((process.env.AGNES_API_KEY || '').trim());
   const searchConfigured = Boolean((process.env.TINYFISH_API_KEY || '').trim());
