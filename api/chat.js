@@ -1,5 +1,5 @@
 import { requireUser } from './_auth.js';
-import { takeQuota } from './_limits.js';
+import { takeQuota, getPlan } from './_limits.js';
 
 export const config = {
   runtime: 'edge'
@@ -381,6 +381,13 @@ export default async function handler(req) {
 
   const denied = await requireUser(req);
   if (denied) return denied;
+
+  const { chatLength } = await getPlan(req);
+  const body = await req.clone().json().catch(() => null);
+  const sent = Array.isArray(body?.messages) ? body.messages.filter((m) => m?.role === 'user').length : 0;
+  if (sent > chatLength) {
+    return jsonResponse({ error: `В этом чате достигнут предел в ${chatLength} сообщений. Начните новый чат или оформите подписку.` }, 403);
+  }
 
   const quota = await takeQuota(req, 'chat');
   if (quota.denied) return quota.denied;

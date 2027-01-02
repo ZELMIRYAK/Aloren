@@ -1,5 +1,5 @@
 import { requireUser } from './_auth.js';
-import { takeQuota } from './_limits.js';
+import { takeQuota, getPlan } from './_limits.js';
 
 export const config = {
   runtime: 'edge'
@@ -7,7 +7,6 @@ export const config = {
 
 const UPSTREAM_URL = 'https://apihub.agnes-ai.com/v1/images/generations';
 const MODEL_ID = 'agnes-image-2.5-flash';
-const FIXED_SIZE = '4K';
 const ALLOWED_RATIOS = new Set([
   '1:1',
   '3:4',
@@ -105,7 +104,7 @@ async function callUpstreamImage(apiKey, upstreamPayload) {
     data: {
       url: imageUrl,
       revised_prompt: item?.revised_prompt || null,
-      size: FIXED_SIZE,
+      size: upstreamPayload.size,
       ratio: upstreamPayload.ratio || 'auto',
       created: parsed?.created || Math.floor(Date.now() / 1000)
     }
@@ -173,6 +172,10 @@ export default async function handler(req) {
 
   const requestedRatio = typeof body.ratio === 'string' ? body.ratio.trim() : '';
   const images = sanitizeImages(body.images);
+  const plan = await getPlan(req);
+  if (images.length > plan.references) {
+    return jsonResponse({ error: `На вашем тарифе можно прикрепить референсов: ${plan.references}.` }, 403);
+  }
 
   const extraBody = {
     response_format: 'url'
@@ -184,7 +187,7 @@ export default async function handler(req) {
   const upstreamPayload = {
     model: MODEL_ID,
     prompt,
-    size: FIXED_SIZE,
+    size: plan.imageSize,
     extra_body: extraBody
   };
 

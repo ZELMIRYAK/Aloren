@@ -76,3 +76,28 @@ export async function takeQuota(req, kind) {
   }
   return { denied: null, refund: async () => { await rpc('refund_quota', args); } };
 }
+
+export const PLANS = {
+  free: { chatLength: 15, imageSize: '1K', references: 1 },
+  plus: { chatLength: 40, imageSize: '2K', references: 4 },
+  pro: { chatLength: Infinity, imageSize: '4K', references: 8 }
+};
+
+// Тариф берём только из базы. Если подписки нет или база недоступна, это free.
+export async function getPlan(req) {
+  const url = (process.env.SUPABASE_URL || '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const userId = getUserId(req);
+  if (!url || !key || !userId) return PLANS.free;
+  try {
+    const query = `user_id=eq.${encodeURIComponent(userId)}&expires_at=gt.${new Date().toISOString()}&select=plan`;
+    const res = await fetch(`${url}/rest/v1/subscriptions?${query}`, {
+      headers: { apikey: key, ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}) },
+      signal: AbortSignal.timeout(3000)
+    });
+    const rows = res.ok ? await res.json() : [];
+    return PLANS[rows[0]?.plan] || PLANS.free;
+  } catch {
+    return PLANS.free;
+  }
+}
