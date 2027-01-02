@@ -2584,6 +2584,12 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
         await callChatApi(targetMessages.slice(0, -1), resolved, assistantMsg, () => {
           scheduleStreamRender(assistantMsg);
         }, webContext);
+        // Если просили PDF, а модель ответила обычным текстом, собираем файл сами
+        const asked = String([...targetMessages].reverse().find(m => m.role === 'user')?.content || '');
+        if (/(сдела|созда|сгенерир|подготов|оформи|нужен|хочу|make|create)[\s\S]*(pdf|пдф)/i.test(asked)
+            && assistantMsg.content.length > 300 && !/<<<\s*FILE/.test(assistantMsg.content)) {
+          assistantMsg.content = `<<<FILE:document.pdf>>>\n${assistantMsg.content.replace(/\[\[(scheme|photo):[^\]]*\]\]/g, '')}\n<<<END>>>`;
+        }
         window.AlorenGen.extract(assistantMsg);
         await attachAutoPhotos(assistantMsg);
         if (!assistantMsg.content.trim() && !assistantMsg.files?.length) {

@@ -2,7 +2,7 @@
 (() => {
   const C = ['#4F46E5', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#64748B'];
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const plain = (t) => t.replace(/\*\*|`/g, '');
+  const plain = (t) => t.replace(/\*\*|`/g, '').replace(/^\*(.+)\*$/, '$1');
 
   function csv(line, sep) {
     const out = [''];
@@ -75,6 +75,7 @@
         continue;
       }
       flush();
+      if (/^(-{3,}|\*{3,})$/.test(line)) continue;
       const head = line.match(/^(#{1,3})\s+(.*)/);
       if (head) content.push({ text: plain(head[2]), style: `h${head[1].length}` });
       else if (line) content.push({ text: plain(line), margin: [0, 0, 0, 7] });
