@@ -1047,6 +1047,11 @@ def hybrid_rrf(dense_hits: list[str], bm25_hits: list[str], k: int = 60) -> list
       const idx = codePlaceholders.length;
       const cleanLang = (lang || 'code').toLowerCase();
       const rawCode = code.replace(/\n$/, '');
+      const diagram = cleanLang === 'chart' && window.AlorenDocs.chart(rawCode);
+      if (diagram) {
+        codePlaceholders.push(diagram);
+        return `\n@@CODE_BLOCK_${idx}@@\n`;
+      }
       codePlaceholders.push(
         `<div class="code-block">
           <div class="code-block-head">

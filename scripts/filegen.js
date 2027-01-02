@@ -27,16 +27,13 @@
       return window.AlorenDeck.build(window.PptxGenJS, text, photos);
     }
     if (ext === 'xlsx') {
-      await load('xlsx@0.18.5/dist/xlsx.full.min.js');
-      const X = window.XLSX;
-      const book = X.read(text, { type: 'string', raw: true });
-      return new Blob([X.write(book, { type: 'array', bookType: 'xlsx' })]);
+      await load('exceljs@4.4.0/dist/exceljs.min.js');
+      return window.AlorenDocs.xlsx(window.ExcelJS, text);
     }
     if (ext === 'pdf') {
       await load('pdfmake@0.2.10/build/pdfmake.min.js');
       await load('pdfmake@0.2.10/build/vfs_fonts.js');
-      const content = lines(text).map((l) => ({ text: clean(l) || ' ', fontSize: l.startsWith('#') ? 18 : 12, bold: l.startsWith('#') }));
-      return new Promise((resolve) => window.pdfMake.createPdf({ content }).getBlob(resolve));
+      return new Promise((resolve) => window.pdfMake.createPdf(window.AlorenDocs.pdf(text)).getBlob(resolve));
     }
     return new Blob([text], { type: 'application/octet-stream' });
   }
@@ -164,5 +161,12 @@
   const history = (m) => [m.content, ...(m.docs || []).flatMap((d) => d.parts.map((p) =>
     `<<<FILE:${/\.zip$/i.test(d.name) ? `${d.name}/` : ''}${p.name}>>>\n${p.text}\n<<<END>>>`))].join('\n');
 
-  window.AlorenGen = { extract, html, save, photos, prompt, history, typed };
+  const docsPrompt = `
+
+Таблицы и документы тоже выводи сразу файлом: <<<FILE:имя.xlsx>>> содержимое <<<END>>> (без markdown-обёртки).
+XLSX: CSV с разделителем ";", первая строка — заголовки, формулы начинаются с "=" (английские названия функций, аргументы через ","). Новый лист начинается строкой "=== Название". При анализе данных добавь лист с итогами и кратко напиши выводы в ответе.
+PDF: обычный Markdown (# заголовки, абзацы, списки "- ", таблицы с "|").
+Диаграмму показывай прямо в ответе блоком кода chart с JSON: {"type":"bar" | "line" | "pie","title":"…","labels":["…"],"values":[1]}. Только настоящие числа из данных пользователя или источников, не выдумывай их.`;
+
+  window.AlorenGen = { extract, html, save, photos, prompt: prompt + docsPrompt, history, typed };
 })();
